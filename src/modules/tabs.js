@@ -686,6 +686,12 @@ export default {
     // `into` is the node of a tab the links were dropped ON. If that tab is an empty new
     // tab, the first link opens in it (a new tab page has nothing to be a parent of);
     // any other link, or any other kind of tab, goes in as usual.
+    // The empty tab (blank page, new-tab page, or the add-on page standing in for it) a drop landed on, as a browser tab id.
+    const emptyTabOf = (nodeId) => {
+      const n = nodeId ? tree.get(nodeId) : null;
+      return n?.type === "tab" && isEmptyTab({ url: n.url ?? "" }) ? tabByNode.get(n.id) ?? null : null;
+    };
+
     commands.register("tab:openUrls", async ({ urls = [], windowId = null, parentId = null, index = null, panelId = null, into = null }) => {
       const wid = windowId ?? (await api.windows.getLastFocused()).id;
       const clean = urls.map((u) => (typeof u === "string" ? { url: u } : u)).filter((u) => /^(https?|ftp|file):\/\//i.test(u?.url ?? ""));
@@ -698,8 +704,7 @@ export default {
       let at = index;
       let opened = 0;
       let error = null;
-      const blank = into ? tree.get(into) : null;
-      const blankTabId = blank?.type === "tab" && /^(about:(newtab|blank|home)|)$/i.test(blank.url ?? "") ? tabByNode.get(blank.id) ?? null : null;
+      const blankTabId = emptyTabOf(into);
       for (const [i, { url }] of clean.entries()) {
         if (i === 0 && blankTabId != null) {
           try {
@@ -725,7 +730,17 @@ export default {
     // in a new tab at the drop place. Like a Firefox tab strip drop, but the tab
     // opens in the background: it never takes you away from what you are reading.
     const MAX_SEARCH = 1000;
-    commands.register("tab:search", async ({ text, windowId = null, parentId = null, index = null, panelId = null }) => {
+    // Wait (a little) for a tab's first load to finish: a search or a link given to a tab that is still loading
+    // its start page can be overwritten by that page, and the tab stays empty.
+    async function settled(tabId, ms = 1500) {
+      for (let waited = 0; waited <= ms; waited += 100) {
+        const t = await api.tabs.get(tabId).catch(() => null);
+        if (!t || t.status !== "loading") return t;
+        await sleep(100);
+      }
+      return api.tabs.get(tabId).catch(() => null);
+    }
+    commands.register("tab:search", async ({ text, windowId = null, parentId = null, index = null, panelId = null, into = null }) => {
       const query = String(text ?? "").replace(/\s+/g, " ").trim();
       if (!query) return { opened: 0, error: null };
       if (query.length > MAX_SEARCH) return { opened: 0, error: `That text is too long to search for (${query.length} characters; the limit is ${MAX_SEARCH}).` };
@@ -733,16 +748,32 @@ export default {
       const wid = windowId ?? (await api.windows.getLastFocused()).id;
       const parent = parentId ? tree.get(parentId) : null;
       const targetPanel = parent?.panelId ?? panelId ?? windows.getView(wid).panelId;
-      // An empty tab first (placed and put in the panel's container), then the search is
-      // loaded into it: that is the only way to choose where it goes AND use the default engine.
-      const tab = await createTabIn({ windowId: wid, active: false }, { placement: { parentId, index, panelId: targetPanel } }, targetPanel);
+      // Dropped on an empty tab: that tab is used. Otherwise an empty tab first (placed and put in the panel's
+      // container), then the search is loaded into it: the only way to choose where it goes AND use the default engine.
+      const reuse = emptyTabOf(into);
+      const existing = reuse != null ? await api.tabs.get(reuse).catch(() => null) : null;
+      const tab = existing ?? (await createTabIn({ windowId: wid, active: false, url: "about:blank" }, { placement: { parentId, index, panelId: targetPanel } }, targetPanel));
+      const created = !existing;
+      const gone = () => (created ? api.tabs.remove(tab.id).catch(() => {}) : null);
       try {
-        await api.search.search({ query, tabId: tab.id });
+        // Firefox sometimes leaves a tab empty when the search lands as the tab is still loading: look, and ask once more.
+        for (let attempt = 0; attempt < 2; attempt++) {
+          await settled(tab.id);
+          await api.search.search({ query, tabId: tab.id });
+          for (let waited = 0; waited < 1200; waited += 100) {
+            const now = await api.tabs.get(tab.id).catch(() => null);
+            if (!now) return { opened: 0, error: null }; // closed meanwhile
+            if (attempt === 1 && now.status === "loading") return { opened: 1, error: null }; // slow, but under way
+            if (!isBlankUrl(now.url) && !isEmptyTab(now)) return { opened: 1, error: null };
+            await sleep(100);
+          }
+        }
       } catch (err) {
-        await api.tabs.remove(tab.id).catch(() => {});
+        await gone();
         return { opened: 0, error: `Firefox could not run the search: ${err.message}` };
       }
-      return { opened: 1, error: null };
+      await gone();
+      return { opened: 0, error: "Firefox did not start the search (the tab stayed empty). Try dropping the text again." };
     }, { title: "Search for dropped text" });
 
     // mode "self": close this tab only (children are promoted)

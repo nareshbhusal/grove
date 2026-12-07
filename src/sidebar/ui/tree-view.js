@@ -427,7 +427,7 @@ export function createTreeView({ root, getState, getWindowId, openMenu, openNote
       if (!draggingId) {
         const hit = spotFor(e, row, node.id);
         clearDropMarks();
-        dropExternal(e.dataTransfer, hit?.spot ?? null, hit?.zone === "inside" && node.type === "tab" ? node.id : null);
+        dropExternal(e.dataTransfer, hit?.spot ?? null, node.type === "tab" ? node.id : null); // an empty tab takes it wherever on the row it lands
         return;
       }
       const hit = !dragIds.includes(node.id) ? spotFor(e, row, node.id) : null;
@@ -439,17 +439,17 @@ export function createTreeView({ root, getState, getWindowId, openMenu, openNote
 
   // Open what was dropped from outside at `spot`: links, bookmarks and downloads as
   // tabs, or text with no link in it as a search (in the background).
-  // `onto` is a tab the drop landed in the middle of; an empty new tab takes the first link itself.
+  // `onto` is the tab the drop landed on; if it is empty (a blank or new-tab page) it takes the first link, or the search, itself.
   async function dropExternal(dt, spot, onto = null) {
     const { links, files, text } = readLinks(dt);
     if (!links.length && !text) {
       toast(files ? "Firefox does not tell extensions where a dragged file is. Drag it from the Downloads panel instead, or open it from the address bar." : "Nothing to open in what you dropped.");
       return;
     }
-    if (!spot) return toast("A tab cannot go there.");
+    if (!spot && !onto) return toast("A tab cannot go there.");
     const res = links.length
       ? await run("tab:openUrls", { urls: links, windowId: getWindowId(), ...spot, ...(onto ? { into: onto } : {}) })
-      : await run("tab:search", { text, windowId: getWindowId(), ...spot });
+      : await run("tab:search", { text, windowId: getWindowId(), ...spot, ...(onto ? { into: onto } : {}) });
     if (res?.error) toast(res.error);
   }
 

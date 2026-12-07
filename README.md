@@ -437,6 +437,10 @@ open at the end of that panel). A file dragged from the desktop cannot be opened
 way: Firefox gives pages the name of such a file but not where it is. Drag it from the
 Downloads panel instead, which gives a `file://` address.
 
+Dropped on an **empty tab** (a blank page, the new-tab page, or the page of an add-on that replaces it), anywhere on its row, the first link or the search goes into that tab
+instead of opening a child under it. A search that Firefox leaves empty (it can lose a search handed to a tab that is still loading) is asked for again once; if it still does not start,
+Grove says so and leaves no empty tab behind.
+
 ## Known limits
 
 - Split view: Firefox 149+ tells extensions which tabs share a split view (Grove marks them),

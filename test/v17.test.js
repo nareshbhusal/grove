@@ -338,3 +338,49 @@ test("a blank tab that turns into a page of another add-on and has an opener is 
   await settle(800);
   assert.ok(t.sim.tabs.has(tab.id));
 });
+
+test("a link or text dropped on another add-on's new-tab page (learned from a Ctrl+T tab) uses that tab", async () => {
+  const t = await boot({ seed: [{ url: "https://a.test/", active: true }] });
+  const page = "moz-extension://0000-bbbb/index.html";
+  const blank = await t.browser.tabs.create({ windowId: t.winId, active: true }); // Ctrl+T: blank, then the add-on's page
+  await settle(60);
+  await t.sim.navigate(blank.id, page);
+  await settle(120);
+  const node = t.nodeOf(blank.id);
+  const before = t.sim.tabs.size;
+
+  await t.run("tab:openUrls", { urls: ["https://one.test/"], windowId: t.winId, parentId: node, index: null, into: node });
+  await settle(120);
+  assert.equal(t.sim.tabs.get(blank.id).url, "https://one.test/", "the new-tab page tab took the link");
+  assert.equal(t.sim.tabs.size, before, "no tab was added");
+
+  const other = await t.browser.tabs.create({ windowId: t.winId, active: false });
+  await settle(60);
+  await t.sim.navigate(other.id, page);
+  await settle(120);
+  const node2 = t.nodeOf(other.id);
+  const n = t.sim.tabs.size;
+  await t.run("tab:search", { text: "ocean tides", windowId: t.winId, parentId: node2, index: null, into: node2 });
+  await settle(200);
+  assert.match(t.sim.tabs.get(other.id).url, /search\.test\/\?q=ocean%20tides/, "the search went into the empty tab");
+  assert.equal(t.sim.tabs.size, n);
+});
+
+test("dropped text: a search that leaves the tab empty is asked for again, then reported, and nothing blank is left", async () => {
+  const t = await boot({ seed: [{ url: "https://a.test/", active: true }] });
+  const real = t.browser.search.search;
+  let calls = 0;
+  t.browser.search.search = async (o) => { calls++; if (calls >= 2) return real(o); }; // the first one is lost
+  const r = await t.run("tab:search", { text: "hello", windowId: t.winId });
+  assert.equal(calls, 2);
+  assert.deepEqual(r, { opened: 1, error: null });
+  assert.ok(t.sim.byUrl("https://search.test/?q=hello").length === 1);
+
+  t.browser.search.search = async () => {}; // never starts
+  const count = t.sim.tabs.size;
+  const bad = await t.run("tab:search", { text: "again", windowId: t.winId });
+  assert.match(bad.error, /did not start the search/);
+  await settle(100);
+  assert.equal(t.sim.tabs.size, count, "no empty tab left behind");
+  t.browser.search.search = real;
+});
