@@ -36,7 +36,7 @@ const OPTIONAL = new Set(["mobile______", "menu________"]);
 const read = () => { try { return JSON.parse(localStorage.getItem(KEY) ?? "{}") ?? {}; } catch { return {}; } };
 const write = (v) => { try { localStorage.setItem(KEY, JSON.stringify(v)); } catch { /* private window or blocked storage: it just is not remembered */ } };
 
-export function createBookmarksView({ root, getState, getWindowId, showMenu, onToggle = () => {}, embedded = false, getDraggingIds = () => [] }) {
+export function createBookmarksView({ root, getState, getWindowId, showMenu, onToggle = () => {}, embedded = false, getDraggingIds = () => [], onFold = () => {} }) {
   const KEY = embedded ? "grove:panel-bookmarks" : "grove:bookmarks-view";
   let open = false;
   let data = null; // { roots }
@@ -115,7 +115,10 @@ export function createBookmarksView({ root, getState, getWindowId, showMenu, onT
     for (const n of Object.values(st?.nodes ?? {})) {
       if (n.type !== "tab" || !n.url) continue;
       const site = siteOf(n.url);
-      if (n.favIconUrl && site) icons.set(site, n.favIconUrl);
+      if (n.favIconUrl && site) {
+        icons.set(site, n.favIconUrl);
+        if (!n.private) known[site] = n.favIconUrl; // kept for after the tab is closed, until the next lookup replaces it
+      }
       if (n.tabId != null) live.push(n.url);
     }
     const here = st?.nodes?.[st?.activeNodes?.[getWindowId()]]?.url ?? null;
@@ -178,6 +181,7 @@ export function createBookmarksView({ root, getState, getWindowId, showMenu, onT
     if (want) folded.add(scope); else folded.delete(scope);
     remember();
     render();
+    onFold(scope, want); // the panel keeps it (browser storage here can be cleared when Firefox closes)
   }
 
   function render() {
@@ -702,8 +706,15 @@ export function createBookmarksView({ root, getState, getWindowId, showMenu, onT
     },
     toggle() { open ? api.hide() : api.show(); },
     // Embedded: show this bookmark folder (null hides the section). Changing to another folder starts from the top.
-    setFolder(id) {
-      if (id === scope && open === !!id) return;
+    // `isFolded` is what the panel has saved for this section; null leaves what this view remembers.
+    setFolder(id, isFolded = null) {
+      let foldChanged = false;
+      if (id && isFolded != null && folded.has(id) !== !!isFolded) {
+        if (isFolded) folded.add(id); else folded.delete(id);
+        remember();
+        foldChanged = true;
+      }
+      if (id === scope && open === !!id) { if (foldChanged) render(); return; }
       const changedFolder = id !== scope;
       scope = id;
       open = !!id;

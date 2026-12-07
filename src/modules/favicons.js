@@ -8,7 +8,7 @@
 // So: keep any http(s) icon and data: icons up to 32 KB, ignore the rest, and
 // when a tab has no usable icon fall back to the last good one seen for the
 // same SITE (host and port: localhost:3000 and localhost:5173 are different apps).
-// Only short http(s) URLs go in the persistent cache, so it stays small.
+// Only short http(s) URLs and small inline icons go in the persistent cache, so it stays small.
 //
 // Bookmarks have no icon of their own in what extensions can read. They borrow the cache, and for sites the
 // cache has never seen, the icon can be looked up in the background (`favicons:fill`): the page is fetched
@@ -23,6 +23,7 @@ import { siteOf } from "../lib/util.js";
 const MAX_DATA = 32 * 1024;
 const MAX_URL = 2048;
 const MAX_CACHED_URL = 512;
+const MAX_CACHED_DATA = 8 * 1024; // inline icons (local apps often have one): kept, as long as they are small
 const MAX_SITES = 400;
 const MISS_DAYS = 3;
 const PER_RUN = 24; // sites looked up in one go
@@ -73,7 +74,10 @@ export default {
     });
 
     function remember(site, url) {
-      if (!site || !/^https?:/i.test(url) || url.length > MAX_CACHED_URL) return;
+      if (!site) return;
+      const web = /^https?:/i.test(url) && url.length <= MAX_CACHED_URL;
+      const inline = /^data:image\//i.test(url) && url.length <= MAX_CACHED_DATA;
+      if (!web && !inline) return;
       const map = cache();
       if (map[site] === url) return;
       delete map[site]; // re-insert so the newest are last
@@ -147,7 +151,7 @@ export default {
       const candidates = [...iconLinks(page?.html, base)];
       try { candidates.push(new URL("/favicon.ico", base).href); } catch { /* no base */ }
       for (const url of candidates.slice(0, 4)) {
-        if (/^data:image\//i.test(url) && usableIcon(url)) return url;
+        if (/^data:image\//i.test(url) && url.length <= MAX_CACHED_DATA) return url;
         if (!/^https?:/i.test(url) || url.length > MAX_CACHED_URL) continue;
         const probe = await get(url);
         if (probe && looksLikeIcon(probe, url)) return url;

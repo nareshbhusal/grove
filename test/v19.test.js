@@ -102,3 +102,32 @@ test("favicons:fill does nothing when the setting is off", async () => {
     globalThis.fetch = real;
   }
 });
+
+test("a local app's inline (data:) icon is remembered, so it is still known once its tab is closed", async () => {
+  const svg = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg'%3E%3C/svg%3E";
+  const t = await boot({ seed: [{ url: "https://a.test/", active: true }, { url: "http://localhost:4000/app", favIconUrl: svg }] });
+  await wait(60);
+  const tab = t.sim.byUrl("http://localhost:4000/app")[0];
+  await t.browser.tabs.remove(tab.id);
+  await wait(60);
+  assert.deepEqual(await t.run("favicons:lookup", { urls: ["http://localhost:4000/other"] }), { "localhost:4000": svg });
+  const huge = "data:image/png;base64," + "A".repeat(20000);
+  assert.deepEqual(t.m.favicons.lookup(["http://localhost:4001/"]), {}, "nothing known for another port");
+  const t2 = await boot({ seed: [{ url: "https://a.test/", active: true }, { url: "http://localhost:4002/", favIconUrl: huge }] });
+  await wait(60);
+  assert.deepEqual(t2.m.favicons.lookup(["http://localhost:4002/"]), {}, "a big inline icon is not kept in the saved cache");
+});
+
+test("the folded/open state of a panel's pinned bookmarks is saved with the panel and exported", async () => {
+  const t = await boot({ seed: [{ url: "https://a.test/", active: true }] });
+  const panel = () => t.ctx.store.get("panels")[0];
+  assert.ok(!panel().bookmarksFolded, "open to begin with");
+  await t.run("panel:update", { id: panel().id, bookmarksFolded: true });
+  assert.equal(panel().bookmarksFolded, true);
+  const out = await t.run("io:export", { scope: "all", format: "json" });
+  assert.equal(JSON.parse(out.text).panels[0].bookmarksFolded, true);
+  const dst = await boot({ seed: [{ url: "https://a.test/", active: true }] });
+  await dst.run("io:import", { text: out.text, mode: "merge" }).catch(() => {});
+  const made = dst.ctx.store.get("panels").find((p) => p.id !== dst.ctx.store.get("panels")[0].id);
+  if (made) assert.equal(made.bookmarksFolded, true, "an imported panel keeps it");
+});

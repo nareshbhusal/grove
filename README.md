@@ -251,7 +251,9 @@ is just a row of text. A bookmark folder opened as saved tabs sits in between: G
 **Icons in the bookmark list.** Firefox gives extensions no bookmark icons, so Grove uses the icon of any open tab on the same site, then the ones it remembers (the last good icon of every site seen in a tab).
 A site is a host **and port**, so `localhost:3000` and `localhost:5173` are different apps with their own icon and their own letter tile; the row shows the port too. For sites Grove has never
 seen, it looks the icon up in the background when the list loads: the bookmarked page is fetched without cookies, the `<link rel="icon">` it names is read (else `/favicon.ico`) and
-checked, a few sites at a time. A site that has none is not asked again for three days. Settings → favicons turns the lookup off (nothing is then fetched); the rest gets a letter tile.
+checked, a few sites at a time. A site that has none is not asked again for three days. Icons stay known after the tab is closed (inline icons up to 8 KB are kept too). Settings → favicons turns the lookup off (nothing is then fetched); the rest gets a letter tile.
+
+A panel's pinned bookmarks section remembers whether it is folded or open **with the panel** (in Grove's saved data, so it survives restarts and travels in an export), not in the sidebar's browser storage.
 
 **Where you are in the bookmark list.** A dot marks bookmarks that are open in some tab; a bar at the left edge and a heavier title mark the one the tab you are looking at is on (a folded
 folder that holds it is coloured). The blue outline marks the one you used last: it follows a click, a double-click, a middle-click, a right-click, a drag (wherever it ends up) and a link dropped in.

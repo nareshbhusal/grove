@@ -85,6 +85,11 @@ const pmarks = createBookmarksView({
   getWindowId,
   getDraggingIds: () => tree.getDraggingIds(),
   showMenu: (e, items) => menu.show(e, items),
+  // Folded or open is saved with the panel, so it is still so after a restart.
+  onFold: (folderId, folded) => {
+    const owner = getState()?.panels?.find((p) => p.bookmarksFolder === folderId);
+    if (owner && owner.bookmarksFolded !== folded) run("panel:update", { id: owner.id, bookmarksFolded: folded });
+  },
 });
 // Choosing a panel is going back to your tabs.
 $("panelbar").addEventListener("click", () => marks.hide());
@@ -178,7 +183,7 @@ function renderAll() {
   hover.refresh();
   marks.redraw();
   const panel = state.panels.find((p) => p.id === v.panelId);
-  pmarks.setFolder(panel && !panel.private && panel.showBookmarks && panel.bookmarksFolder ? panel.bookmarksFolder : null);
+  pmarks.setFolder(panel && !panel.private && panel.showBookmarks && panel.bookmarksFolder ? panel.bookmarksFolder : null, panel?.bookmarksFolded ?? null);
   pmarks.redraw();
   folderContainers.refresh();
 }

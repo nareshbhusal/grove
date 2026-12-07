@@ -243,6 +243,7 @@ export default {
           defaultContainer: p.defaultContainer ?? null,
           bookmarksFolder: null, // linked after the bookmarks are back (below)
           showBookmarks: false,
+          bookmarksFolded: p.bookmarksFolded === true,
         };
         created.push(panel);
         targets[i] = panel.id;
