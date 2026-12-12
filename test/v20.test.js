@@ -251,3 +251,10 @@ test("engines: the address bar prefix suggests engines and opens a search", asyn
   assert.equal(t.sim.byUrl("https://w.test/?q=red%20panda").length, 0, "the tab that was in front (the first search) was the one reused");
   assert.equal(t.sim.byUrl("https://a.test/").length, 1);
 });
+
+test("engines:open builds the URL from typed terms", async () => {
+  const t = await boot();
+  const { engine } = await t.run("engines:save", { name: "Wiki", keyword: "w", url: "https://en.wikipedia.org/?search=%s" });
+  const r = await t.run("engines:open", { id: engine.id, query: "grove tabs" });
+  assert.equal(r.url, "https://en.wikipedia.org/?search=grove%20tabs");
+});

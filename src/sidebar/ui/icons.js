@@ -21,6 +21,7 @@ const ICONS = {
       ["circle", { cx: 8, cy: 8, r: 1.6 }],
     ],
   },
+  chevron: { stroke: true, shapes: [["path", { d: "M4.5 6.5 8 10l3.5-3.5" }]] },
   plus: { stroke: true, shapes: [["path", { d: "M8 3v10M3 8h10" }]] },
   search: { stroke: true, shapes: [["circle", { cx: 7, cy: 7, r: 4.3 }], ["path", { d: "M10.3 10.3 13.5 13.5" }]] },
   // a folder / a note with a plus inside: "make a new one"

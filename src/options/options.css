@@ -13,6 +13,9 @@ h2 { margin: 0 0 10px; font-size: 16px; }
 nav { display: flex; gap: 14px; margin-bottom: 20px; padding-bottom: 10px; border-bottom: 1px solid var(--line); }
 nav a { color: var(--fg-dim); text-decoration: none; }
 nav a:hover { color: var(--fg); }
+nav a[aria-current] { color: var(--fg); font-weight: 600; box-shadow: 0 2px 0 var(--accent); }
+nav { flex-wrap: wrap; }
+section[hidden] { display: none; }
 section { margin-bottom: 32px; scroll-margin-top: 12px; }
 p.hint { margin: 0 0 10px; color: var(--fg-dim); font-size: 13px; }
 code { background: var(--bg-2); padding: 1px 5px; border-radius: 4px; font-size: 12.5px; }
@@ -70,7 +73,8 @@ p.hint.warn { color: var(--danger); min-height: 1.2em; margin-top: 4px; }
 
 /* ---- search engines (engines-ui.js) ---- */
 section#engines h3 { margin: 18px 0 6px; font-size: 14px; }
-.eng-list { display: grid; gap: 4px; margin: 8px 0; }
+.eng-list { display: grid; gap: 4px; margin: 8px 0; max-height: 320px; overflow-y: auto; padding-right: 4px; overscroll-behavior: contain; }
+#engines .hint ul { max-height: 140px; overflow-y: auto; margin: 4px 0 0; }
 .eng-row { display: grid; grid-template-columns: 20px 1fr auto auto; gap: 10px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-2); }
 .eng-icon { width: 16px; height: 16px; border-radius: 3px; object-fit: contain; }
 .eng-tile { display: inline-grid; place-items: center; font-size: 10px; font-weight: 700; color: var(--fg-dim); border: 1px solid var(--line); }

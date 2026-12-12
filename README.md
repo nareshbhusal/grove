@@ -306,7 +306,7 @@ or a Grove engines file. "What Firefox lists" shows Firefox's own names, keyword
 
 Using it: in the **address bar** type `gs`, a space, the engine's keyword, a space and your search (`gs wk red panda`; suggestions list your engines; Enter opens it where the address
 bar says: this tab or a new one). **Text dropped on the sidebar** searches with the engine chosen on that page (default: Firefox's engine), and with a keyword at the start of the text if
-Settings → engines says so. Your keywords do not work as bare keywords in Firefox's address bar: only an add-on's own prefix can be used from here.
+Settings → engines says so. The **arrow beside “New tab”** in the sidebar (or a right-click on the button) lists your engines: pick one, type what to look for, and the search opens in a new tab in the panel you are in (`sidebar/ui/new-tab-menu.js`). Your keywords do not work as bare keywords in Firefox's address bar: only an add-on's own prefix can be used from here.
 
 It is a module of its own (`src/modules/engines.js`, `src/lib/engines.js`, `src/lib/mozlz4.js`, `src/options/engines-ui.js`): it depends on settings only, and reaches the rest through commands and
 the hooks `search:query`, `io:export` and `io:import`. Removing it is deleting its line in `modules/index.js`, the `omnibox` key in the manifest, and its section on the options page.
@@ -335,7 +335,7 @@ src/core/       kernel (module loader), events, hooks, commands, store
 src/lib/        pure logic with no browser APIs (tree.js, rules.js)
 src/modules/    one file per feature; index.js is the list that gets loaded
 src/sidebar/    UI (talks to background only through the bridge)
-src/options/    settings, rules, export/import page (engines-ui.js: the search engines section, self-contained)
+src/options/    settings, rules, export/import page (one section at a time, chosen by the nav and kept in the address, `views.js`; engines-ui.js: the search engines section, self-contained)
 ```
 
 Four primitives, and modules use only these to talk to each other:

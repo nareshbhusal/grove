@@ -135,6 +135,14 @@ svg.icon { display: block; flex: none; }
   cursor: pointer;
   white-space: nowrap;
 }
+#toolbar .new-tab-group { display: flex; flex: none; }
+#toolbar .new-tab-group button.new-tab { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+#toolbar button.new-tab-more {
+  display: flex; align-items: center; justify-content: center; height: 28px; width: 22px; padding: 0;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent); border-left-color: transparent;
+  border-radius: 0 6px 6px 0; background: var(--accent-soft); color: var(--accent); cursor: pointer;
+}
+#toolbar button.new-tab-more:hover { background: color-mix(in srgb, var(--accent) 24%, transparent); border-color: var(--accent); }
 #toolbar button.new-tab:hover { background: color-mix(in srgb, var(--accent) 24%, transparent); border-color: var(--accent); }
 #toolbar button.new-tab svg { color: var(--accent); }
 /* The rarer "make a …" buttons: outlined, so they read as buttons and not as decoration. */

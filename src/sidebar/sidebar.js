@@ -6,6 +6,7 @@ import { createTreeView, viewOf } from "./ui/tree-view.js";
 import { createPanelBar } from "./ui/panel-bar.js";
 import { createBreadcrumb } from "./ui/breadcrumb.js";
 import { createContextMenu } from "./ui/context-menu.js";
+import { createNewTabMenu } from "./ui/new-tab-menu.js";
 import { createFolderContainers } from "./ui/folder-containers.js";
 import { createNoteEditor } from "./ui/note-editor.js";
 import { createSearchBar } from "./ui/search-bar.js";
@@ -123,6 +124,7 @@ const crumbs = createBreadcrumb({
 });
 
 const view = () => viewOf(state, windowId);
+const newTabMenu = createNewTabMenu({ showMenu: (e, items) => menu.show(e, items), getWindowId: () => windowId, getPanelId: () => view().panelId });
 
 function toolButton(name, title, onclick, cls = "") {
   return h("button", { class: `tool ${cls}`.trim(), title, "aria-label": title, onclick }, icon(name, { size: 18 }));
@@ -142,8 +144,16 @@ function buildToolbar() {
   el.replaceChildren(
     ...[
       // The one thing you do all day gets a label; the rarer ones are icons that say what they make.
-      h("button", { class: "new-tab", title: `New tab in ${where}`, onclick: () => run("tab:new", { windowId, panelId: view().panelId }) },
-        icon("plus", { size: 14 }), h("span", { class: "label" }, "New tab")),
+      h("span", { class: "new-tab-group" },
+        h("button", {
+          class: "new-tab", title: `New tab in ${where} (right-click: search with an engine)`,
+          onclick: () => run("tab:new", { windowId, panelId: view().panelId }),
+          oncontextmenu: (e) => { e.preventDefault(); newTabMenu.open(e, e.currentTarget.parentElement); },
+        }, icon("plus", { size: 14 }), h("span", { class: "label" }, "New tab")),
+        h("button", {
+          class: "new-tab-more", title: "Search with one of your search engines", "aria-label": "Search with an engine", "aria-haspopup": "menu",
+          onclick: (e) => newTabMenu.open(e, e.currentTarget.parentElement),
+        }, icon("chevron", { size: 14 }))),
       toolButton("folderPlus", `New folder in ${where}`, async () => {
         const name = await askText("Folder name", "New folder");
         if (name) run("folder:create", { name, windowId, panelId: view().panelId });

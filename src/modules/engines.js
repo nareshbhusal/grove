@@ -20,7 +20,7 @@
 //   engines:delete  { id }                        -> { removed }
 //   engines:move    { id, to }                    -> { moved }
 //   engines:setDrop { id }                        -> { dropEngine }      ("" = Firefox's default engine)
-//   engines:open    { id | keyword, query, windowId?, disposition? } -> { opened, url }
+//   engines:open    { id | keyword, query, windowId?, panelId?, disposition? } -> { opened, url }
 //   engines:export                                -> { filename, mime, text }
 //   engines:import  { text? | mozlz4?, mode?: "merge"|"replace", all? } -> { added, skipped, unsupported, format }
 //   engines:firefox                               -> [{ name, alias, favIconUrl, isDefault, known }]  Firefox's own list
@@ -113,21 +113,21 @@ export default {
     const resolve = (text) => matchKeyword(list(), text);
     const urlFor = (ref, query) => { const e = byRef(ref); return e ? buildUrl(e, query) : null; };
 
-    commands.register("engines:open", async ({ id = null, keyword = null, query = "", windowId = null, disposition = "newForegroundTab" }) => {
+    commands.register("engines:open", async ({ id = null, keyword = null, query = "", windowId = null, panelId = null, disposition = "newForegroundTab" }) => {
       const e = byRef(id ?? keyword);
       if (!e) throw new Error("No such search engine.");
       const url = buildUrl(e, query);
-      await openUrl(url, windowId, disposition);
+      await openUrl(url, windowId, disposition, panelId);
       return { opened: 1, url };
     }, { title: "Search with an engine" });
 
-    async function openUrl(url, windowId, disposition) {
+    async function openUrl(url, windowId, disposition, panelId = null) {
       if (disposition === "currentTab") {
         const wid = windowId ?? (await api.windows.getLastFocused().catch(() => null))?.id;
         const [tab] = wid != null ? await api.tabs.query({ active: true, windowId: wid }) : [];
         if (tab) return void (await api.tabs.update(tab.id, { url }));
       }
-      await commands.run("tab:openUrls", { urls: [url], ...(windowId != null ? { windowId } : {}) });
+      await commands.run("tab:openUrls", { urls: [url], ...(windowId != null ? { windowId } : {}), ...(panelId ? { panelId } : {}) });
     }
 
     // Dropped text (see tabs.js): the engine from the settings, or a keyword at the start of the text.

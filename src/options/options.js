@@ -2,6 +2,7 @@ import { connect, cmd, h, toast } from "../sidebar/ui/client.js";
 import { patternKey, rulePanels, ruleFolders } from "../lib/rules.js";
 import * as T from "../lib/tree.js";
 import { mountEngines } from "./engines-ui.js";
+import { mountViews } from "./views.js";
 
 let state = null;
 let containers = [];
@@ -119,17 +120,12 @@ function flatFolders(roots) {
 }
 
 // A panel can show one real bookmarks folder above its tabs.
+// The last list of folders: a redraw shows it at once and refreshes it behind, so the section never blanks to "Loading…" again.
+let folderCache = null;
 function renderPanelBookmarks() {
-  const holder = h("div", { class: "grid pbm" }, h("div", { class: "hint" }, "Loading bookmark folders…"));
-  (async () => {
-    let folders;
-    try {
-      folders = flatFolders((await cmd("bookmarks:tree")).roots);
-    } catch (err) {
-      holder.replaceChildren(h("div", { class: "hint" }, err.message));
-      return;
-    }
-    const rows = [h("div", { class: "head" }, "Panel"), h("div", { class: "head" }, "Bookmarks folder"), h("div", { class: "head" }, "Above the tabs")];
+  const holder = h("div", { class: "grid pbm" });
+  if (!folderCache) holder.replaceChildren(h("div", { class: "hint" }, "Loading bookmark folders…"));
+  const draw = (folders) => {    const rows = [h("div", { class: "head" }, "Panel"), h("div", { class: "head" }, "Bookmarks folder"), h("div", { class: "head" }, "Above the tabs")];
     for (const p of state.panels) {
       const known = folders.some((f) => f.id === p.bookmarksFolder);
       const sel = h("select", { onchange: (e) => {
@@ -149,6 +145,18 @@ function renderPanelBookmarks() {
       );
     }
     holder.replaceChildren(...rows);
+  };
+  if (folderCache) draw(folderCache);
+  (async () => {
+    let folders;
+    try {
+      folders = flatFolders((await cmd("bookmarks:tree")).roots);
+    } catch (err) {
+      if (!folderCache) holder.replaceChildren(h("div", { class: "hint" }, err.message));
+      return;
+    }
+    // Draw again only if the folders changed, so a select you have open is not rebuilt under you.
+    if (JSON.stringify(folders) !== JSON.stringify(folderCache)) { folderCache = folders; draw(folders); }
   })();
   return [
     h("h3", { style: { margin: "18px 0 6px", fontSize: "13px" } }, "Panel bookmarks"),
@@ -291,7 +299,7 @@ function renderRules() {
       if (!name?.trim()) return;
       await report(cmd("containers:create", { name: name.trim() }));
       await loadContainers();
-      render();
+      render({ force: true });
     } }, "Create container…"))
   );
 }
@@ -507,10 +515,23 @@ async function loadContainers() {
   try { containers = await cmd("containers:list"); } catch { containers = []; }
 }
 
-function render() {
+// What this page shows of the state: the panels, rules, settings and folder names. Tabs coming and going, titles and
+// icons changing (which is most of what the sidebar's state is made of) do not need a redraw here.
+let shown = "";
+function signature() {
+  const folders = Object.values(state.nodes ?? {}).filter((n) => n.type === "folder");
+  return JSON.stringify([state.panels, state.rules, state.settings, schema.values, folders]);
+}
+
+function render({ force = false } = {}) {
   if (!state) return;
+  if (!force) {
+    const sig = signature();
+    if (sig === shown) return;
+  }
   if (holds.size) { pending = true; return; }
   pending = false;
+  shown = signature();
   renderPanels();
   renderRules();
   renderSettings();
@@ -521,6 +542,8 @@ function render() {
 async function main() {
   renderStrip();
   mountEngines($("engines-body"));
+  // The diagnostics are not part of the state, so they are read again whenever that view is opened.
+  mountViews({ onShow: (id) => { if (id === "diagnostics" && state) renderDiagnostics(); } });
   await loadContainers();
   connect(async (next) => {
     state = next;
