@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Grove",
-  "version": "0.19.2",
+  "version": "0.20.0",
   "description": "Tree-style tabs, switchable panels, per-domain containers and tab folders. Modular and extensible.",
   "icons": {
     "48": "icons/icon.svg",
@@ -38,6 +38,7 @@
     "page": "src/background.html",
     "persistent": true
   },
+  "omnibox": { "keyword": "gs" },
   "sidebar_action": {
     "default_title": "Grove",
     "default_panel": "src/sidebar/sidebar.html",

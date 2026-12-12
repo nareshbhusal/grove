@@ -72,6 +72,11 @@ export default {
         label: "When the tab you are looking at closes, go to the one you used before it (and so on back), skipping tabs that are not loaded. Unloading the tab you are looking at does the same",
         default: true,
       },
+      closeToBlank: {
+        type: "boolean",
+        label: "When no loaded tab is left to go to, open a new tab instead of loading one that is unloaded (off: go to the most recent unloaded one)",
+        default: true,
+      },
       ghostMinutes: {
         type: "number",
         label: "Keep tabs from a previous session in the tree for (minutes)",
@@ -458,10 +463,19 @@ export default {
 
     const onRemoved = async (tabId, { isWindowClosing, windowId } = {}) => {
       await pending.get(tabId);
+      const wasShown = activeByWindow.get(windowId) === tabId || Date.now() - (deactivated.get(tabId) ?? 0) < 400; // (Firefox can announce the next tab first)
+      const arm = wasShown ? armed.get(tabId) : null;
+      const closedNode = nodeByTab.has(tabId) ? tree.get(nodeByTab.get(tabId)) : null;
+      const expected = given.get(tabId);
+      const expectedNode = expected != null && nodeByTab.has(expected) ? tree.get(nodeByTab.get(expected)) : null;
+      if (wasShown && !isWindowClosing && settings.get("tabs", "closeToRecent")) lastClose.set(windowId, { at: Date.now(), closed: closedNode, expected: expectedNode, none: expected == null });
       seen.delete(tabId);
       startedBlank.delete(tabId);
       given.delete(tabId);
+      armed.delete(tabId);
+      deactivated.delete(tabId);
       if (!isWindowClosing) scheduleSuccessor(windowId);
+      if (arm && !isWindowClosing) openNewInstead(windowId, arm, closedNode).catch((err) => log.debug("new tab on close failed", err));
       lastActive.forEach((v, k) => v === tabId && lastActive.delete(k));
       if (ignoreRemoval.delete(tabId)) {
         unbind(tabId);
@@ -480,7 +494,21 @@ export default {
 
     const onActivated = async ({ tabId, windowId }) => {
       await pending.get(tabId);
+      const before = activeByWindow.get(windowId);
+      if (before != null && before !== tabId) { deactivated.set(before, Date.now()); }
       activeByWindow.set(windowId, tabId);
+      const closing = lastClose.get(windowId);
+      if (closing && Date.now() - closing.at < 600) {
+        lastClose.delete(windowId);
+        const went = nodeByTab.has(tabId) ? tree.get(nodeByTab.get(tabId)) : null;
+        const label = (n) => (!n ? "-" : n.private ? "(private tab)" : n.url || n.title || "(no address)");
+        diagnostics.log("close", {
+          url: label(closing.closed),
+          expected: closing.none ? "none (nothing loaded to go to)" : label(closing.expected),
+          went: label(went),
+          result: closing.none ? "Firefox chose" : went && closing.expected && went.id === closing.expected.id ? "as planned" : "NOT as planned",
+        });
+      }
       seen.set(tabId, ++visits);
       scheduleSuccessor(windowId);
       const nodeId = nodeByTab.get(tabId);
@@ -536,6 +564,9 @@ export default {
     const NO_TAB = api.tabs.TAB_ID_NONE ?? -1;
     const seen = new Map(); // tabId -> how recently it was shown (larger = later); in memory
     const given = new Map(); // tabId -> the successor Grove set on it
+    const armed = new Map(); // tabId (the one shown) -> { asleep: ids } : closing it should open a new tab, not wake one of those
+    const deactivated = new Map(); // tabId -> when it stopped being the one shown
+    const lastClose = new Map(); // windowId -> { at, expected } for the Diagnostics row
     const successorTimers = new Map(); // windowId -> timer
     let visits = 0;
     const noSuccessor = (id) => id == null || id < 0;
@@ -565,14 +596,37 @@ export default {
       if (!here) return;
       const had = noSuccessor(here.successorTabId) ? NO_TAB : here.successorTabId;
       let want = NO_TAB;
-      if (settings.get("tabs", "closeToRecent")) want = pickSuccessor(list, here.id, { seen, empty: isEmptyTab })?.id ?? NO_TAB;
-      else if (given.get(here.id) !== had) return; // off: only undo what we set ourselves
+      armed.delete(here.id);
+      if (settings.get("tabs", "closeToRecent")) {
+        const toBlank = settings.get("tabs", "closeToBlank");
+        want = pickSuccessor(list, here.id, { seen, empty: isEmptyTab, loadedOnly: toBlank })?.id ?? NO_TAB;
+        // Only unloaded tabs left: Firefox will pick one of them when this tab closes; onRemoved then opens a new tab instead.
+        const asleep = list.filter((t) => t.discarded && !t.hidden && t.id !== here.id).map((t) => t.id);
+        if (toBlank && want === NO_TAB && asleep.length) armed.set(here.id, { asleep: new Set(asleep) });
+      } else if (given.get(here.id) !== had) return; // off: only undo what we set ourselves
       if (want === had) return;
       try {
         await api.tabs.update(here.id, { successorTabId: want });
         if (want === NO_TAB) given.delete(here.id);
         else given.set(here.id, want);
       } catch { /* the tab or its successor went away meanwhile; the next event looks again */ }
+    }
+
+    // The tab you were looking at closed with only unloaded tabs left to go to, and Firefox has woken one of them
+    // (it cannot be told to skip them). Open a new tab instead, and put the one it woke back to sleep.
+    async function openNewInstead(windowId, { asleep }, closedNode) {
+      await new Promise((r) => setTimeout(r, 40)); // let Firefox finish choosing
+      const list = await windowTabs(windowId);
+      const woke = list.find((t) => t.active);
+      if (!woke || !asleep.has(woke.id)) return; // it went somewhere loaded after all
+      await commands.run("tab:new", { windowId, ...(closedNode && !closedNode.private && closedNode.panelId ? { panelId: closedNode.panelId } : {}) });
+      diagnostics.log("close", {
+        url: closedNode ? (closedNode.private ? "(private tab)" : closedNode.url) : "-",
+        expected: "none (only unloaded tabs left)",
+        went: woke.incognito ? "(private tab)" : woke.url,
+        result: "opened a new tab and put the unloaded one back to sleep",
+      });
+      await api.tabs.discard(woke.id).catch(() => {}); // it had started loading; ignore if Firefox will not
     }
 
     // Many things change the answer at once (a switch, a tab unloaded, a panel shown): look once, shortly after.
@@ -726,7 +780,7 @@ export default {
       return { opened, skipped: urls.length - clean.length, error };
     }, { title: "Open links" });
 
-    // Text dropped on the sidebar: search for it with the default search engine,
+    // Text dropped on the sidebar: search for it with the default search engine (or your own, see the hook below),
     // in a new tab at the drop place. Like a Firefox tab strip drop, but the tab
     // opens in the background: it never takes you away from what you are reading.
     const MAX_SEARCH = 1000;
@@ -745,6 +799,13 @@ export default {
       if (!query) return { opened: 0, error: null };
       if (query.length > MAX_SEARCH) return { opened: 0, error: `That text is too long to search for (${query.length} characters; the limit is ${MAX_SEARCH}).` };
       if (!api.search?.search) return { opened: 0, error: "This Firefox does not let extensions run a search." };
+      // A module can answer the search itself (a search engine of your own, chosen by a keyword or a setting):
+      // hooks "search:query" gets { query, url: null } and sets `url`.
+      const routed = await hooks.run("search:query", { query, url: null }, { source: "drop" });
+      if (routed?.url) {
+        const r = await commands.run("tab:openUrls", { urls: [routed.url], windowId, parentId, index, panelId, into });
+        return { opened: r.opened ?? 0, error: r.error ?? null };
+      }
       const wid = windowId ?? (await api.windows.getLastFocused()).id;
       const parent = parentId ? tree.get(parentId) : null;
       const targetPanel = parent?.panelId ?? panelId ?? windows.getView(wid).panelId;

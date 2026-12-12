@@ -1,6 +1,7 @@
 import { connect, cmd, h, toast } from "../sidebar/ui/client.js";
 import { patternKey, rulePanels, ruleFolders } from "../lib/rules.js";
 import * as T from "../lib/tree.js";
+import { mountEngines } from "./engines-ui.js";
 
 let state = null;
 let containers = [];
@@ -470,8 +471,9 @@ async function renderDiagnostics() {
   const toggle = h("button", { onclick: async () => { await report(cmd("settings:set", { module: "diagnostics", key: "enabled", value: !on })); } }, on ? "Turn off" : "Turn on");
   let placement = [];
   let route = [];
+  let closes = [];
   try {
-    [placement, route] = await Promise.all([cmd("diag:list", { kind: "placement" }), cmd("diag:list", { kind: "route" })]);
+    [placement, route, closes] = await Promise.all([cmd("diag:list", { kind: "placement" }), cmd("diag:list", { kind: "route" }), cmd("diag:list", { kind: "close" })]);
   } catch (e) {
     body.textContent = e.message;
     return;
@@ -492,6 +494,9 @@ async function renderDiagnostics() {
     h("h3", {}, "Container routing"),
     table(["Time", "Address", "Panel", "Tab in", "Wanted", "Action", "Why"],
       route.slice(0, 25).map((e) => [when(e.at), e.url ?? "", e.panel ?? "", name(e.tabContainer), e.wanted ? name(e.wanted) : "-", e.action, e.reason ?? ""])),
+    h("h3", {}, "Closing the tab you are looking at"),
+    h("p", { class: "hint" }, "Where Grove planned for you to land, and where Firefox took you."),
+    table(["Time", "Closed", "Planned", "Went to", "Result"], closes.slice(0, 25).map((e) => [when(e.at), e.url ?? "", e.expected ?? "", e.went ?? "", e.result ?? ""])),
     h("div", { class: "row-actions" },
       h("button", { onclick: renderDiagnostics }, "Refresh"),
       h("button", { onclick: async () => { await cmd("diag:clear"); renderDiagnostics(); } }, "Clear"))
@@ -515,6 +520,7 @@ function render() {
 
 async function main() {
   renderStrip();
+  mountEngines($("engines-body"));
   await loadContainers();
   connect(async (next) => {
     state = next;

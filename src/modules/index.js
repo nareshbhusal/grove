@@ -19,5 +19,6 @@ import bridge from "./bridge.js";
 import menu from "./menu.js";
 import vim from "./vim.js";
 import hover from "./hover.js";
+import engines from "./engines.js";
 
-export default [settings, diagnostics, favicons, tree, windows, tabs, panels, folders, notes, containers, bookmarks, io, backup, bridge, menu, vim, hover];
+export default [settings, diagnostics, favicons, tree, windows, tabs, panels, folders, notes, containers, bookmarks, io, backup, bridge, menu, vim, hover, engines];

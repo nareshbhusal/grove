@@ -59,6 +59,7 @@ export function createFakeBrowser({ storageData = {} } = {}) {
 
   const E = {
     bmCreated: ev(), bmRemoved: ev(), bmChanged: ev(), bmMoved: ev(),
+    omniChanged: ev(), omniEntered: ev(),
     tabCreated: ev(), tabUpdated: ev(), tabRemoved: ev(), tabActivated: ev(), tabAttached: ev(),
     winCreated: ev(), winRemoved: ev(),
     beforeRequest: ev(), dlChanged: ev(), connect: ev(), message: ev(), command: ev(), navTarget: ev(),
@@ -373,6 +374,8 @@ export function createFakeBrowser({ storageData = {} } = {}) {
         return hit.map((d) => d.id);
       },
     },
+
+    omnibox: { onInputChanged: E.omniChanged, onInputEntered: E.omniEntered, setDefaultSuggestion() {} },
 
     // The default engine is "Fake Search". With a tabId the query loads in that tab.
     search: {

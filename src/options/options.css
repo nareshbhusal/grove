@@ -67,3 +67,23 @@ details.picker[open] > summary { border-color: var(--accent); }
 p.hint.warn { color: var(--danger); min-height: 1.2em; margin-top: 4px; }
 .grid.pbm { grid-template-columns: 140px 1fr 90px; align-items: center; }
 .grid.pbm .check { display: flex; align-items: center; gap: 6px; }
+
+/* ---- search engines (engines-ui.js) ---- */
+section#engines h3 { margin: 18px 0 6px; font-size: 14px; }
+.eng-list { display: grid; gap: 4px; margin: 8px 0; }
+.eng-row { display: grid; grid-template-columns: 20px 1fr auto auto; gap: 10px; align-items: center; padding: 6px 8px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg-2); }
+.eng-icon { width: 16px; height: 16px; border-radius: 3px; object-fit: contain; }
+.eng-tile { display: inline-grid; place-items: center; font-size: 10px; font-weight: 700; color: var(--fg-dim); border: 1px solid var(--line); }
+.eng-main { min-width: 0; }
+.eng-name { font-weight: 600; }
+.eng-kw { margin-left: 8px; padding: 0 6px; font-size: 11px; font-weight: 500; color: var(--fg-dim); border: 1px solid var(--line); border-radius: 8px; }
+.eng-url { color: var(--fg-dim); font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.eng-drop { font-size: 12px; color: var(--fg-dim); white-space: nowrap; display: inline-flex; gap: 4px; align-items: center; }
+.eng-actions { display: flex; gap: 4px; }
+.eng-actions button { padding: 3px 8px; font-size: 12px; }
+.eng-form { display: grid; gap: 8px; padding: 10px; margin: 8px 0; border: 1px solid var(--line); border-radius: 6px; }
+.eng-field { display: grid; gap: 2px; }
+.eng-field span { font-size: 12px; color: var(--fg-dim); }
+.eng-pick select { margin-left: 6px; }
+label.inline { display: inline-flex; gap: 6px; align-items: center; color: var(--fg-dim); font-size: 13px; }
+@media (max-width: 620px) { .eng-row { grid-template-columns: 20px 1fr; } .eng-drop, .eng-actions { grid-column: 2; } }

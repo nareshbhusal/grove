@@ -13,6 +13,11 @@
 //
 // Commands:
 //   io:export { scope: "all" | "panel", panelId, format }  -> { filename, mime, text }
+//
+// Other modules can add their own data to a full export without this one knowing them:
+//   hooks "io:export"  (payload, { scope })              return the payload with a key of your own added
+//   hooks "io:import"  (payload, { mode, panelId, report })  read your key back; put counts in `report`
+//                      (they are returned with the import result)
 //   io:import { text, mode: "merge" | "replace", panelId? } -> { panels, tabs }
 
 import { uid } from "../lib/util.js";
@@ -78,7 +83,7 @@ export default {
   name: "io",
   deps: ["tree", "panels", "settings", "notes", "containers", "bookmarks"],
 
-  setup({ api, commands, store, bus, modules }) {
+  setup({ api, commands, store, bus, hooks, modules }) {
     const { tree, panels, notes, containers, bookmarks } = modules;
 
     async function collect(panelIds) {
@@ -150,6 +155,7 @@ export default {
         const marks = await bookmarks.snapshot(); // the browser's own bookmarks, as a copy (null when switched off)
         if (marks) payload.bookmarks = marks;
       }
+      if (scope === "all") await hooks.run("io:export", payload, { scope });
       used.delete("firefox-default");
       const known = await containers.listContainers();
       payload.containers = known
@@ -388,8 +394,11 @@ export default {
         if (folderId) await commands.run("panel:update", { id: made.id, bookmarksFolder: folderId, showBookmarks: p.showBookmarks === true });
       }
 
+      const report = {};
+      if (!panelId) await hooks.run("io:import", payload, { mode, panelId, report });
+
       await store.flush();
-      return { bookmarks: marks, panels: incoming.length, panelsCreated: created.length, tabs: tabCount, notes: noteCount, containersCreated, rulesSkipped, unreadable };
+      return { ...report, bookmarks: marks, panels: incoming.length, panelsCreated: created.length, tabs: tabCount, notes: noteCount, containersCreated, rulesSkipped, unreadable };
     });
 
     return { exports: { exportData, timestamp } };

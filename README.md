@@ -235,9 +235,11 @@ to it again (making the folder if the file's bookmarks did not hold it).
 
 **After a close, or an unload.** Firefox decides which tab to show when the one you are looking at closes, and it can pick a tab that is not loaded (showing it loads it).
 Firefox lets an extension name that tab (`tabs.update`, `successorTabId`), so Grove keeps one named on the tab you are looking at: the one you showed just before it, else
-the one before that, and so on. A tab you opened behind the current one (a double-click, a middle-click) and have not shown yet counts as the one you used last. **Empty tabs
-(a blank page, the new-tab page, or the page of an add-on that replaces it) and tabs that are not loaded are the last resort**: a tab with a page and loaded first, then an unloaded one with a page,
-then an empty one (the most recent of each, since something must be shown). Never a tab of another
+the one before that, and so on. A tab you opened behind the current one (a double-click, a middle-click) and have not shown yet counts as the one you used last. **Tabs that are loaded come first, and only they are
+ever gone back to**: loaded tabs with a page (the most recent first; loaded ones the session has not shown yet follow, by Firefox's own `lastAccessed`), then loaded **empty** tabs
+(a blank page, the new-tab page, or the page of an add-on that replaces it). **When nothing loaded is left, closing opens a new tab** instead of loading an unloaded one (settings → tabs →
+"open a new tab instead…"; with it off, the most recent unloaded tab is used). Firefox cannot be told to open a new tab on close, only to prefer a tab, so in that last case it wakes an unloaded
+tab for an instant; Grove opens the new tab and puts that one back to sleep. Diagnostics → "Closing the tab you are looking at" shows, for each close, where Grove planned to go and where Firefox went. Never a tab of another
 panel or folder (those are hidden), never one in another window. Because it is set in advance, it holds however the tab is closed (Ctrl+W, the sidebar, `x`), and the
 unloaded tabs are skipped without being loaded. The order is the order you showed tabs since Grove started (Firefox's own `lastAccessed` orders tabs from before a restart).
 It looks again whenever something that changes the answer happens: you switch tabs, a tab is unloaded, loaded, closed, hidden or shown. Settings → tabs turns it off.
@@ -292,6 +294,23 @@ only for that folder goes with it. Export and import carry folder containers and
 (folders are matched up inside the file, containers by name). The settings page has a tester
 ("what happens for this address in this panel or folder?") and a log of recent routing decisions.
 
+## Search engines
+
+Firefox gives an extension no way to read the address of a search engine you added, or to add, change or remove one (the search API lists names and runs a search, nothing more),
+so Grove keeps **its own list** (Search engines on the settings page): a name, a keyword and an address with `%s` where the search goes. It is saved with Grove's data, so it travels in
+**Export & import → Export JSON** and in the automatic backups (it is added back on import, never replacing an engine that is already there), and **Download engines (JSON)** exports it alone.
+
+Filling it: add engines by hand; **import Firefox's own file**: about:support → Profile Folder → Open Folder → `search.json.mozlz4` (the engines you added, with their keywords, icons and
+parameters; engines Firefox ships are left out unless you tick the box; engines that search by POST cannot be opened as a link and are listed as skipped); an **OpenSearch** `.xml`;
+or a Grove engines file. "What Firefox lists" shows Firefox's own names, keywords and icons (all an extension can see) and which of them Grove lacks, with a shortcut to add the address.
+
+Using it: in the **address bar** type `gs`, a space, the engine's keyword, a space and your search (`gs wk red panda`; suggestions list your engines; Enter opens it where the address
+bar says: this tab or a new one). **Text dropped on the sidebar** searches with the engine chosen on that page (default: Firefox's engine), and with a keyword at the start of the text if
+Settings → engines says so. Your keywords do not work as bare keywords in Firefox's address bar: only an add-on's own prefix can be used from here.
+
+It is a module of its own (`src/modules/engines.js`, `src/lib/engines.js`, `src/lib/mozlz4.js`, `src/options/engines-ui.js`): it depends on settings only, and reaches the rest through commands and
+the hooks `search:query`, `io:export` and `io:import`. Removing it is deleting its line in `modules/index.js`, the `omnibox` key in the manifest, and its section on the options page.
+
 ## Private browsing
 
 Allow Grove in private windows (about:addons → Grove → Run in Private Windows). Private windows get a
@@ -316,7 +335,7 @@ src/core/       kernel (module loader), events, hooks, commands, store
 src/lib/        pure logic with no browser APIs (tree.js, rules.js)
 src/modules/    one file per feature; index.js is the list that gets loaded
 src/sidebar/    UI (talks to background only through the bridge)
-src/options/    settings, rules, export/import page
+src/options/    settings, rules, export/import page (engines-ui.js: the search engines section, self-contained)
 ```
 
 Four primitives, and modules use only these to talk to each other:
@@ -325,7 +344,7 @@ Four primitives, and modules use only these to talk to each other:
   The public API. The UI, shortcuts and other modules all use it.
 - **events** `bus.on("tab:created", fn)` / `bus.emit(...)`. Notifications.
 - **hooks** `hooks.tap("tab:placement", (value, ctx) => newValue)`. A pipeline
-  that lets a module change a decision made elsewhere.
+  that lets a module change a decision made elsewhere. Besides placement and the sidebar's state/menu, `search:query` (text dropped on the sidebar), `io:export` and `io:import` let a module add its own data to a search or a backup.
 - **store** persisted state, one top-level key per module.
 
 A failing module, listener or hook is logged and skipped; it never takes the

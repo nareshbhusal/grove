@@ -93,14 +93,44 @@ test("what is loaded changes while you are on a tab: the choice follows, without
   assert.equal(t.tab("d").successorTabId, t.tab("c").id, "c is awake again");
 });
 
-test("when nothing else is loaded the most recent tab is shown anyway", async () => {
+test("when only unloaded tabs are left, closing opens a new tab and leaves them asleep", async () => {
   const t = await setup(["a", "b", "c"]);
+  await t.visit("b", "c");
+  await t.sim.discardTab(t.tab("a").id);
+  await t.sim.discardTab(t.tab("b").id);
+  await wait(LOOK);
+  const before = t.sim.tabs.size;
+  await t.closeActive();
+  await wait(300);
+  assert.ok(/^(about:newtab|about:blank|)$/.test(t.active().url ?? ""), `a new empty tab is shown, not ${t.active().url}`);
+  assert.equal(t.sim.tabs.size, before, "c closed, one new tab opened");
+  assert.equal(t.sim.byUrl(U("a"))[0].discarded, true, "a is still unloaded");
+  assert.equal(t.sim.byUrl(U("b"))[0].discarded, true, "b is still unloaded (it was put back to sleep)");
+  const rows = await t.run("diag:list", { kind: "close" });
+  assert.ok(rows.some((r) => /new tab/.test(r.result)), "the Diagnostics log says what happened");
+});
+
+test("when only unloaded tabs are left and the setting is off, the most recent unloaded one is shown", async () => {
+  const t = await setup(["a", "b", "c"]);
+  await t.run("settings:set", { module: "tabs", key: "closeToBlank", value: false });
   await t.visit("b", "c");
   await t.sim.discardTab(t.tab("a").id);
   await t.sim.discardTab(t.tab("b").id);
   await wait(LOOK);
   await t.closeActive();
   assert.equal(t.active().url, U("b"), "the most recent of the unloaded ones");
+});
+
+test("loaded tabs the session has not shown yet come before any unloaded one, however recent", async () => {
+  const t = await setup(["a", "b", "c", "d"]);
+  await t.visit("b", "c", "d"); // a never shown this session
+  await t.sim.discardTab(t.tab("c").id);
+  await wait(LOOK);
+  await t.closeActive(); // d
+  assert.equal(t.active().url, U("b"), "b: loaded and shown before, ahead of unloaded c");
+  await wait(LOOK);
+  await t.closeActive(); // b
+  assert.equal(t.active().url, U("a"), "a: loaded though never shown, ahead of unloaded c");
 });
 
 test("a tab that was closed is dropped from the chain", async () => {
