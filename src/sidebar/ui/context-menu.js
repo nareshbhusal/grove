@@ -8,10 +8,12 @@
 //   ui: "bookmark" { args: { ids }, initial, count }  asks which bookmark folder, then saves there
 //   submenu: "containers"            { args: {id} }            reopen a tab in a container
 //   ui: "folderContainers" { args: {id} }              opens the folder's container dialog (default + site rules)
+//   ui: "copy"     { text, done }                      puts text on the clipboard and says `done`
+//   children: [items]                                   a submenu: the items (any kind above) replace this menu
 // Local item kinds: { label, onSelect, danger }, { separator }, { heading },
 //   { swatches: [colours], current, onPick }
 
-import { h, run, cmd } from "./client.js";
+import { h, run, cmd, toast } from "./client.js";
 import { askText, askConfirm } from "./dialog.js";
 import { pickBookmarkFolder } from "./bookmark-picker.js";
 
@@ -107,6 +109,15 @@ export function createContextMenu({ root, getContainers, getWindowId, onFolderCo
           show(e, [{ heading: "Reopen in container" }, ...list]);
         },
       };
+    }
+    if (item.ui === "copy") {
+      return {
+        ...item,
+        onSelect: () => navigator.clipboard?.writeText(item.text).then(() => toast(item.done ?? "Copied"), () => toast("Could not copy")),
+      };
+    }
+    if (Array.isArray(item.children)) {
+      return { ...item, onSelect: () => show(e, [{ heading: item.label.replace(/…$/, "") }, ...item.children.map((c) => localize(c, e))]) };
     }
     if (item.ui === "folderContainers") {
       return { ...item, onSelect: () => onFolderContainers(item.args.id) };

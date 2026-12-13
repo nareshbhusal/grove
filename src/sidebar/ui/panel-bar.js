@@ -133,7 +133,7 @@ export function createPanelBar({ root, getState, getWindowId, getDraggingIds, sh
         // Text with no link in it is searched for, also in the background.
         const { links, text } = readLinks(e.dataTransfer);
         const spot = { windowId, parentId: null, index: null, panelId: p.id };
-        const started = links.length ? run("tab:openUrls", { urls: links, ...spot }) : text ? run("tab:search", { text, ...spot }) : null;
+        const started = links.length ? run("tab:openUrls", { urls: links, drop: true, ...spot }) : text ? run("tab:search", { text, ...spot }) : null;
         started?.then((res) => res?.error && toast(res.error));
       });
       return el;

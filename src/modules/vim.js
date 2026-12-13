@@ -23,10 +23,10 @@ import { compilePattern, hostname } from "../lib/rules.js";
 
 export default {
   name: "vim",
-  deps: ["tree", "windows", "tabs", "settings", "diagnostics"],
+  deps: ["tree", "windows", "tabs", "settings", "diagnostics", "session"],
 
   setup({ api, bus, commands, store, log, modules }) {
-    const { tree, windows, tabs, settings, diagnostics } = modules;
+    const { tree, windows, tabs, settings, diagnostics, session } = modules;
 
     settings.register("vim", {
       enabled: {
@@ -92,12 +92,41 @@ export default {
       const host = hostname(url);
       return patterns().some((test) => test(url, host));
     };
-    const activeFor = (url) => !!get("enabled") && !excluded(url);
+    // Also off for a tab or a site "just for now" (the tab's right-click menu, modules/session.js).
+    const activeFor = (url, tabId = null) => !!get("enabled") && !excluded(url) && !session.isOff("vim", { tabId, url });
     // What a page is told: whether its keys are on, and how.
-    const configFor = (url) => {
-      const active = activeFor(url);
-      return { active, scroll: !!get("scrollKeys"), hints: active && !!get("hints"), hintChars: String(get("hintChars") ?? "") };
+    const configFor = (url, tabId = null) => {
+      const active = activeFor(url, tabId);
+      return { active, scroll: !!get("scrollKeys") && !session.isOff("vim.scroll", { tabId, url }), hints: active && !!get("hints"), hintChars: String(get("hintChars") ?? "") };
     };
+
+    // The tab menu's "Vim keys…": keys off for this tab, for this site until the browser closes, or for every tab;
+    // the scroll keys (j k d u gg G, the ones sites like to use too) apart from the rest; and "never on this site",
+    // which is saved as a line of the exceptions list.
+    const webPage = (url) => /^(https?|file):/i.test(url ?? "");
+    session.register("vim", {
+      group: "Vim keys",
+      noun: "vim keys",
+      scopes: ["tab", "site", "all"],
+      when: ({ url }) => !!get("enabled") && webPage(url) && !excluded(url),
+      extras: ({ site, url }) => (site ? [{ id: "vim-never", label: `Never use vim keys on ${site}`, command: "vim:exclude", args: { url } }] : []),
+    });
+    session.register("vim.scroll", {
+      group: "Vim keys",
+      noun: "scroll keys (j k d u gg G)",
+      scopes: ["tab", "site"],
+      when: ({ url }) => !!get("enabled") && !!get("scrollKeys") && webPage(url) && !excluded(url),
+    });
+
+    // Add a site to the exceptions in Settings (once).
+    commands.register("vim:exclude", async ({ url }) => {
+      const host = hostname(url).replace(/^www\./, "");
+      if (!host) throw new Error("Only web pages can be left out.");
+      if (excluded(url)) return false;
+      const lines = String(get("exceptions") ?? "").replace(/\s+$/, "");
+      await commands.run("settings:set", { module: "vim", key: "exceptions", value: lines ? `${lines}\n${host}` : host });
+      return true;
+    }, { title: "Never use vim keys on a site" });
 
     // ---- what the keys do ------------------------------------------------
 
@@ -211,10 +240,10 @@ export default {
     // ---- doors -----------------------------------------------------------
 
     const onMessage = (msg, sender) => {
-      if (msg?.type === "vim:config") return Promise.resolve(configFor(sender?.tab?.url));
+      if (msg?.type === "vim:config") return Promise.resolve(configFor(sender?.tab?.url, sender?.tab?.id));
       if (msg?.type === "vim:hint") return hint(msg.url, sender);
       if (msg?.type === "vim:key") {
-        if (!activeFor(sender?.tab?.url)) return Promise.resolve(false);
+        if (!activeFor(sender?.tab?.url, sender?.tab?.id)) return Promise.resolve(false);
         const from = `page${sender.frameId ? ` (frame ${sender.frameId})` : ""}`;
         return press(msg.action, { windowId: sender.tab?.windowId, tabId: sender.tab?.id }, from).catch((e) => { log.warn("vim key failed", e); return false; });
       }
@@ -226,7 +255,7 @@ export default {
     // in the same container, behind it (unless settings say otherwise).
     async function hint(url, sender) {
       const tab = sender?.tab;
-      if (!tab || !activeFor(tab.url) || !get("hints") || !/^(https?|ftp|file):\/\//i.test(String(url ?? ""))) return false;
+      if (!tab || !activeFor(tab.url, tab.id) || !get("hints") || !/^(https?|ftp|file):\/\//i.test(String(url ?? ""))) return false;
       diagnostics.log("vim", { action: "hint", from: "page", result: "done" });
       try {
         return await commands.run("tab:new", {
@@ -242,21 +271,24 @@ export default {
       }
     }
 
-    commands.register("vim:do", ({ action, windowId }) => (get("enabled") ? press(action, { windowId }, "sidebar") : false));
+    commands.register("vim:do", ({ action, windowId }) => (get("enabled") && !session.isOff("vim", {}) ? press(action, { windowId }, "sidebar") : false));
 
     // Pausing, or changing the exceptions, reaches pages that are already open.
     async function tellPages() {
       const all = await api.tabs.query({}).catch(() => []);
-      for (const t of all) api.tabs.sendMessage?.(t.id, { type: "vim:active", ...configFor(t.url) })?.catch?.(() => {});
+      for (const t of all) api.tabs.sendMessage?.(t.id, { type: "vim:active", ...configFor(t.url, t.id) })?.catch?.(() => {});
     }
     const onSettings = ({ module }) => module === "vim" && tellPages();
+    const onSession = ({ key }) => String(key).startsWith("vim") && tellPages();
     bus.on("settings:changed", onSettings);
+    bus.on("session:changed", onSession);
 
     return {
       exports: { act, activeFor, excluded, guard },
       teardown() {
         api.runtime.onMessage.removeListener(onMessage);
         bus.off("settings:changed", onSettings);
+        bus.off("session:changed", onSession);
       },
     };
   },

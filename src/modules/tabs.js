@@ -72,6 +72,16 @@ export default {
         label: "When the tab you are looking at closes, go to the one you used before it (and so on back), skipping tabs that are not loaded. Unloading the tab you are looking at does the same",
         default: true,
       },
+      dropLinksSwitch: {
+        type: "boolean",
+        label: "A link dropped on the sidebar switches to the new tab (untick: it opens behind, and you stay where you are). Dropping into a panel or folder you are not looking at never switches",
+        default: true,
+      },
+      dropTextSwitch: {
+        type: "boolean",
+        label: "Text dropped on the sidebar (a search) switches to the new tab (untick: it opens behind)",
+        default: false,
+      },
       closeToBlank: {
         type: "boolean",
         label: "When no loaded tab is left to go to, open a new tab instead of loading one that is unloaded (off: go to the most recent unloaded one)",
@@ -746,7 +756,7 @@ export default {
       return n?.type === "tab" && isEmptyTab({ url: n.url ?? "" }) ? tabByNode.get(n.id) ?? null : null;
     };
 
-    commands.register("tab:openUrls", async ({ urls = [], windowId = null, parentId = null, index = null, panelId = null, into = null }) => {
+    commands.register("tab:openUrls", async ({ urls = [], windowId = null, parentId = null, index = null, panelId = null, into = null, drop = false, switchTo = null }) => {
       const wid = windowId ?? (await api.windows.getLastFocused()).id;
       const clean = urls.map((u) => (typeof u === "string" ? { url: u } : u)).filter((u) => /^(https?|ftp|file):\/\//i.test(u?.url ?? ""));
       const parent = parentId ? tree.get(parentId) : null;
@@ -754,7 +764,8 @@ export default {
       const targetPanel = parent?.panelId ?? panelId ?? view.panelId;
       const all = tree.all();
       const inOpenFolder = view.folderId == null || parentId === view.folderId || (parentId && T.isAncestor(all, view.folderId, parentId));
-      const visible = targetPanel === view.panelId && inOpenFolder;
+      // In front only when the place is what you are looking at, and (for a drop) when the setting says so.
+      const visible = targetPanel === view.panelId && inOpenFolder && (switchTo ?? (drop ? settings.get("tabs", "dropLinksSwitch") : true));
       let at = index;
       let opened = 0;
       let error = null;
@@ -803,7 +814,7 @@ export default {
       // hooks "search:query" gets { query, url: null } and sets `url`.
       const routed = await hooks.run("search:query", { query, url: null }, { source: "drop" });
       if (routed?.url) {
-        const r = await commands.run("tab:openUrls", { urls: [routed.url], windowId, parentId, index, panelId, into });
+        const r = await commands.run("tab:openUrls", { urls: [routed.url], windowId, parentId, index, panelId, into, switchTo: !!settings.get("tabs", "dropTextSwitch") });
         return { opened: r.opened ?? 0, error: r.error ?? null };
       }
       const wid = windowId ?? (await api.windows.getLastFocused()).id;
@@ -816,6 +827,14 @@ export default {
       const tab = existing ?? (await createTabIn({ windowId: wid, active: false, url: "about:blank" }, { placement: { parentId, index, panelId: targetPanel } }, targetPanel));
       const created = !existing;
       const gone = () => (created ? api.tabs.remove(tab.id).catch(() => {}) : null);
+      // Switch to it when the setting says so and the place is what you are looking at (dropped elsewhere, you stay put).
+      const view = windows.getView(wid);
+      const all = tree.all();
+      const here = targetPanel === view.panelId && (view.folderId == null || parentId === view.folderId || (parentId && T.isAncestor(all, view.folderId, parentId)));
+      const front = async (r) => {
+        if (r.opened && here && settings.get("tabs", "dropTextSwitch")) await api.tabs.update(tab.id, { active: true }).catch(() => {});
+        return r;
+      };
       try {
         // Firefox sometimes leaves a tab empty when the search lands as the tab is still loading: look, and ask once more.
         for (let attempt = 0; attempt < 2; attempt++) {
@@ -824,8 +843,8 @@ export default {
           for (let waited = 0; waited < 1200; waited += 100) {
             const now = await api.tabs.get(tab.id).catch(() => null);
             if (!now) return { opened: 0, error: null }; // closed meanwhile
-            if (attempt === 1 && now.status === "loading") return { opened: 1, error: null }; // slow, but under way
-            if (!isBlankUrl(now.url) && !isEmptyTab(now)) return { opened: 1, error: null };
+            if (attempt === 1 && now.status === "loading") return front({ opened: 1, error: null }); // slow, but under way
+            if (!isBlankUrl(now.url) && !isEmptyTab(now)) return front({ opened: 1, error: null });
             await sleep(100);
           }
         }

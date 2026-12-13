@@ -116,6 +116,10 @@ several selected rows). The tab lands right after its former parent, and its own
 a tab moves; tabs inside a folder stay in their folder. The shortcut can be turned off under Settings → tabs, or
 changed in about:addons → ⚙ → Manage Extension Shortcuts.
 
+### Copying a link
+
+*Copy link* is on a tab's right-click menu; with several tabs selected it becomes *Copy N links* (one per line). (The bookmarks view has *Copy address* the same way.)
+
 ### Hovering a tab
 
 Settings → hover.
@@ -178,6 +182,11 @@ Next/previous follow the order of the sidebar, wrap around, step over what is fo
 panel (or folder). They skip tabs that are not loaded unless the setting says they count (then they load when you arrive), and the settings list
 sites where the keys stay out of the way (same patterns as container rules: `github.com`, `*.example.com`,
 `example.com/docs`, `=example.com`, `/regex/`; `#` starts a comment). The exceptions apply to pages, not to the sidebar.
+
+**Vim keys…** on a tab's right-click menu (when vim is on and the site is not already excluded): the keys off for this tab, for this site until the
+browser closes, or for every tab (pause / resume); the scroll keys (`j k d u gg G`, which sites like to bind too) off on their own for a tab or site; and *Never use vim keys on
+this site*, which adds the site to the exceptions list in Settings. The first group is kept in memory only (`modules/session.js`): a restart clears it, a tab's own switches go when it closes, and it never reaches
+the settings page, a backup or an export. A module offers its own with `session.register(key, { group, noun, scopes, when, extras })` and reads it with `session.isOff(key, { tabId, url })`.
 
 One press does one thing: the keypress and key-up of a key Grove took are kept from the page too, and the background drops
 a repeat of the same key sequence (or a bare `t` right after `gt`) that arrives within 100 ms. Every key, from a page or the sidebar, is
@@ -449,8 +458,9 @@ here is changed, so a damaged file is refused, or skipped entry by entry, and ne
 ### Dropping links
 
 Text with no link in it, dragged in from a page, is searched for with your default search
-engine, in a new tab at the drop place. It opens in the background, so you stay on what
-you were reading. Links, bookmarks and downloads dragged into the sidebar open at the spot you drop on
+engine (or your own, see Search engines), in a new tab at the drop place. By default it opens in the background, so you stay on what
+you were reading; two settings (Settings → tabs) say whether a dropped **link** and dropped **text** switch to the new tab. A drop
+into a panel or folder you are not looking at never switches. Links, bookmarks and downloads dragged into the sidebar open at the spot you drop on
 (inside a folder, under a tab, or in another panel's list; dropped on a panel tab they
 open at the end of that panel). A file dragged from the desktop cannot be opened this
 way: Firefox gives pages the name of such a file but not where it is. Drag it from the

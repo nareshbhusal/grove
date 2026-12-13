@@ -35,6 +35,8 @@ export default {
       out.push({ id: "sel-head", heading: `${plural(sel.length, "item")} selected` });
       if (awake) out.push({ id: "sel-unload", label: `Unload ${plural(awake, "tab")}`, command: "tabs:unload", args: { ids: selection, deep: true } });
       if (asleep) out.push({ id: "sel-load", label: `Load ${plural(asleep, "tab")}`, command: "tabs:load", args: { ids: selection, deep: true } });
+      const links = tabNodes.map((n) => n.url).filter((u) => u && u !== "about:blank");
+      if (links.length) out.push({ id: "sel-copy", label: links.length === 1 ? "Copy link" : `Copy ${links.length} links`, ui: "copy", text: links.join("\n"), done: links.length === 1 ? "Link copied" : `${links.length} links copied` });
       if (sel.some((n) => n.type === "tab" && n.parentId && all[n.parentId]?.type === "tab")) out.push({ id: "sel-outdent", label: "Move out one level", command: "tab:outdent", args: { ids: selection } });
       out.push({ id: "sel-folder", label: "Move into new folder…", ui: "prompt", title: "Folder name", initial: "New folder", command: "folder:create", args: { nodeIds: top }, withWindow: true });
       if (!hasNote) {
@@ -84,6 +86,7 @@ export default {
             }
             out.push({ id: "reopen", label: "Reopen in container…", submenu: "containers", args: { id } });
           }
+          if (/^[a-z][a-z0-9+.-]*:\/\/|^(about|data|mailto):/i.test(node.url ?? "") && node.url !== "about:blank") out.push({ id: "copy-link", label: "Copy link", ui: "copy", text: node.url, done: "Link copied" });
           out.push({ id: "rename", label: "Rename…", ui: "rename", args: { id }, current: node.customTitle || node.title || "" });
         } else if (node.type === "folder") {
           out.push({ id: "open", label: "Open folder", command: "folder:enter", args: { id }, withWindow: true });

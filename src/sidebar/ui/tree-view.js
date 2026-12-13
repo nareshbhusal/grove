@@ -448,7 +448,7 @@ export function createTreeView({ root, getState, getWindowId, openMenu, openNote
     }
     if (!spot && !onto) return toast("A tab cannot go there.");
     const res = links.length
-      ? await run("tab:openUrls", { urls: links, windowId: getWindowId(), ...spot, ...(onto ? { into: onto } : {}) })
+      ? await run("tab:openUrls", { urls: links, windowId: getWindowId(), drop: true, ...spot, ...(onto ? { into: onto } : {}) })
       : await run("tab:search", { text, windowId: getWindowId(), ...spot, ...(onto ? { into: onto } : {}) });
     if (res?.error) toast(res.error);
   }

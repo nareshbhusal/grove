@@ -20,5 +20,6 @@ import menu from "./menu.js";
 import vim from "./vim.js";
 import hover from "./hover.js";
 import engines from "./engines.js";
+import session from "./session.js";
 
-export default [settings, diagnostics, favicons, tree, windows, tabs, panels, folders, notes, containers, bookmarks, io, backup, bridge, menu, vim, hover, engines];
+export default [settings, diagnostics, favicons, tree, windows, tabs, panels, folders, notes, containers, bookmarks, io, backup, bridge, menu, vim, hover, engines, session];
