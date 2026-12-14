@@ -319,6 +319,7 @@ test("Ctrl+T with another add-on's new-tab page: the blank tab that turns into i
   const t = await boot({ seed: [{ url: "https://a.test/", active: true }] });
   const work = await t.run("containers:create", { name: "Work" });
   await t.run("panel:update", { id: t.panelId, defaultContainer: work });
+  t.sim.newTabOverride = "moz-extension://324e4a6e-0000-0000-0000-ad0f/index.html";
   const tab = await blankTab(t);
   await t.browser.tabs.update(tab.id, { url: "moz-extension://324e4a6e-0000-0000-0000-ad0f/index.html" });
   await settle(800);
@@ -332,6 +333,7 @@ test("a blank tab that turns into a page of another add-on and has an opener is 
   const t = await boot({ seed: [{ url: "https://a.test/", active: true }] });
   const work = await t.run("containers:create", { name: "Work" });
   await t.run("panel:update", { id: t.panelId, defaultContainer: work });
+  t.sim.newTabOverride = "moz-extension://324e4a6e-0000-0000-0000-ad0f/index.html";
   const opener = t.sim.byUrl("https://a.test/")[0];
   const tab = await blankTab(t, { openerTabId: opener.id });
   await t.browser.tabs.update(tab.id, { url: "moz-extension://324e4a6e-0000-0000-0000-ad0f/index.html" });
@@ -339,9 +341,10 @@ test("a blank tab that turns into a page of another add-on and has an opener is 
   assert.ok(t.sim.tabs.has(tab.id));
 });
 
-test("a link or text dropped on another add-on's new-tab page (learned from a Ctrl+T tab) uses that tab", async () => {
+test("a link or text dropped on another add-on's new-tab page uses that tab", async () => {
   const t = await boot({ seed: [{ url: "https://a.test/", active: true }] });
   const page = "moz-extension://0000-bbbb/index.html";
+  t.sim.newTabOverride = page;
   const blank = await t.browser.tabs.create({ windowId: t.winId, active: true }); // Ctrl+T: blank, then the add-on's page
   await settle(60);
   await t.sim.navigate(blank.id, page);
@@ -383,4 +386,44 @@ test("dropped text: a search that leaves the tab empty is asked for again, then 
   await settle(100);
   assert.equal(t.sim.tabs.size, count, "no empty tab left behind");
   t.browser.search.search = real;
+});
+
+// ---- another add-on's options page is a page, not a new-tab page ----
+
+test("a blank tab that turns into another add-on's options page is left alone, in a panel with a default container too", async () => {
+  const t = await boot({ seed: [{ url: "https://a.test/", active: true }] });
+  const work = await t.run("containers:create", { name: "Work" });
+  await t.run("panel:update", { id: t.panelId, defaultContainer: work });
+  t.sim.newTabOverride = "moz-extension://324e4a6e-0000-0000-0000-ad0f/index.html"; // a different add-on provides the new-tab page
+  const tab = await blankTab(t);
+  await t.browser.tabs.update(tab.id, { url: "moz-extension://faa1a2a9-8121-45ae-b75f-c60ac97f370e/options/options.html" });
+  await settle(1500);
+  assert.ok(t.sim.tabs.has(tab.id), "not closed");
+  assert.equal(t.sim.tabs.get(tab.id).url, "moz-extension://faa1a2a9-8121-45ae-b75f-c60ac97f370e/options/options.html");
+  assert.equal([...t.sim.tabs.values()].filter((x) => x.cookieStoreId === work).length, 0, "no replacement tab was opened");
+});
+
+test("with no add-on replacing the new-tab page, no add-on page counts as one", async () => {
+  const t = await boot({ seed: [{ url: "https://a.test/", active: true }] });
+  const work = await t.run("containers:create", { name: "Work" });
+  await t.run("panel:update", { id: t.panelId, defaultContainer: work });
+  const tab = await blankTab(t);
+  await t.browser.tabs.update(tab.id, { url: "moz-extension://324e4a6e-0000-0000-0000-ad0f/index.html" });
+  await settle(1500);
+  assert.ok(t.sim.tabs.has(tab.id));
+});
+
+test("a drop on another add-on's options page opens a child; it is not taken for an empty tab", async () => {
+  const t = await boot({ seed: [{ url: "https://a.test/", active: true }] });
+  t.sim.newTabOverride = "moz-extension://0000-bbbb/index.html";
+  const page = "moz-extension://faa1a2a9-8121-45ae-b75f-c60ac97f370e/options/options.html";
+  const tab = await t.browser.tabs.create({ windowId: t.winId, active: true });
+  await settle(60);
+  await t.sim.navigate(tab.id, page);
+  await settle(120);
+  const node = t.nodeOf(tab.id);
+  await t.run("tab:openUrls", { urls: ["https://one.test/"], windowId: t.winId, parentId: node, index: null, into: node });
+  await settle(150);
+  assert.equal(t.sim.tabs.get(tab.id).url, page, "the options page is still there");
+  assert.equal(t.sim.byUrl("https://one.test/").length, 1);
 });

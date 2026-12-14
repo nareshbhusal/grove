@@ -289,8 +289,9 @@ say what a new tab shows (with the new-tab page set to "blank page" it stays abo
 tab that is still empty after a second, has finished loading, has no opener and is the one you
 are looking at counts as a Ctrl+T tab too. (Typing into its address bar in that first second can
 lose what you typed; the Diagnostics log says what happened to each blank tab.) If another add-on
-replaces the new-tab page, a tab that starts blank and then turns into that add-on's page (no opener)
-is swapped for a fresh empty tab in the container, which Firefox gives that page again.
+replaces the new-tab page, a tab that starts blank and then turns into *that* page (no opener)
+is swapped for a fresh empty tab in the container, which Firefox gives that page again. Which page that is, Firefox is asked (`browserSettings.newTabPageOverride`,
+read only, the "browserSettings" permission; `modules/newtab.js`): any other page of an add-on, such as its options page opened from about:addons, is an ordinary page and left alone.
 A tab that already shows a page, or is loading a link, is not moved by it; a rule for its
 address still is. A folder can have a default container too, and its own site rules: right-click the
 folder → "Containers for this folder…" sets both (the default for new tabs, and a list of
@@ -466,7 +467,7 @@ open at the end of that panel). A file dragged from the desktop cannot be opened
 way: Firefox gives pages the name of such a file but not where it is. Drag it from the
 Downloads panel instead, which gives a `file://` address.
 
-Dropped on an **empty tab** (a blank page, the new-tab page, or the page of an add-on that replaces it), anywhere on its row, the first link or the search goes into that tab
+Dropped on an **empty tab** (a blank page, the new-tab page, or the page of the add-on that replaces it), anywhere on its row, the first link or the search goes into that tab
 instead of opening a child under it. A search that Firefox leaves empty (it can lose a search handed to a tab that is still loading) is asked for again once; if it still does not start,
 Grove says so and leaves no empty tab behind.
 

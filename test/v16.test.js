@@ -231,10 +231,11 @@ test("closing: an empty tab is passed over, a tab opened behind and not yet show
   assert.equal(t.active().url, U("e"), "the one opened behind last, not the empty tab, not b");
 });
 
-test("closing: the new-tab page of another add-on is learned, then counts as empty", async () => {
+test("closing: the new-tab page of another add-on counts as empty", async () => {
   const t = await setup(["a", "b"]);
   await t.visit("b");
   const page = "moz-extension://0000-aaaa/index.html";
+  t.sim.newTabOverride = page;
   const blank = await t.browser.tabs.create({ windowId: t.winId, active: true });
   await wait(LOOK);
   await t.sim.navigate(blank.id, page); // blank at first, then the add-on's page

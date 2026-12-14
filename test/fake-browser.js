@@ -375,6 +375,9 @@ export function createFakeBrowser({ storageData = {} } = {}) {
       },
     },
 
+    // The page another add-on put in place of the new-tab page: set sim.newTabOverride.
+    browserSettings: { newTabPageOverride: { get: async () => ({ value: sim.newTabOverride ?? "about:newtab", levelOfControl: "not_controllable" }) } },
+
     omnibox: { onInputChanged: E.omniChanged, onInputEntered: E.omniEntered, setDefaultSuggestion() {} },
 
     // The default engine is "Fake Search". With a tabId the query loads in that tab.
@@ -398,6 +401,7 @@ export function createFakeBrowser({ storageData = {} } = {}) {
   // ---- test helpers (not part of the real API) ---------------------------
 
   const sim = {
+    newTabOverride: null,
     tabs, wins, containers, storage, E, tabValues, winValues, reloads,
     downloads: downloadsList,
     downloadFails: null,

@@ -40,7 +40,7 @@ export function openableUrl(url) {
 
 export default {
   name: "tabs",
-  deps: ["tree", "windows", "settings", "favicons", "diagnostics"],
+  deps: ["tree", "windows", "settings", "favicons", "diagnostics", "newtab"],
 
   async setup({ api, bus, hooks, commands, store, log, modules }) {
     const { tree, windows, settings, favicons, diagnostics } = modules;
@@ -423,11 +423,10 @@ export default {
           (c.cookieStoreId == null || c.cookieStoreId === tab.cookieStoreId)
       );
       const claim = ci >= 0 ? claims.splice(ci, 1)[0] : undefined;
-      if (isBlankUrl(tab.url)) startedBlank.add(tab.id);
       // A tab opened behind the one you are on (a double-click, a middle-click) has not been shown yet, but you
       // did just open it: it counts as the last one used, like one you had been in. Not a tab session restore
       // brings back (its lastAccessed is from before).
-      else if (!tab.active && !tab.discarded && !(tab.lastAccessed > 1e12 && Date.now() - tab.lastAccessed > 30_000)) { seen.set(tab.id, ++visits); scheduleSuccessor(tab.windowId); }
+      if (!isBlankUrl(tab.url) && !tab.active && !tab.discarded && !(tab.lastAccessed > 1e12 && Date.now() - tab.lastAccessed > 30_000)) { seen.set(tab.id, ++visits); scheduleSuccessor(tab.windowId); }
       const work = ingest(tab, { claim }).then(async (nodeId) => {
         pending.delete(tab.id);
         wake(tab.id);
@@ -459,7 +458,6 @@ export default {
 
     const onUpdated = async (tabId, changeInfo, tab) => {
       await pending.get(tabId);
-      if (tab) learnNewTabPage(tab, changeInfo);
       if ("discarded" in changeInfo || "hidden" in changeInfo || "url" in changeInfo) scheduleSuccessor(tab?.windowId);
       const nodeId = nodeByTab.get(tabId);
       if (!nodeId) return;
@@ -480,7 +478,6 @@ export default {
       const expectedNode = expected != null && nodeByTab.has(expected) ? tree.get(nodeByTab.get(expected)) : null;
       if (wasShown && !isWindowClosing && settings.get("tabs", "closeToRecent")) lastClose.set(windowId, { at: Date.now(), closed: closedNode, expected: expectedNode, none: expected == null });
       seen.delete(tabId);
-      startedBlank.delete(tabId);
       given.delete(tabId);
       armed.delete(tabId);
       deactivated.delete(tabId);
@@ -584,21 +581,8 @@ export default {
     const windowTabs = (windowId) => api.tabs.query({ windowId }).catch(() => []);
 
     // A tab with nothing in it is not somewhere to go back to. Blank pages and the new-tab page are
-    // recognised by address; when another add-on provides the new-tab page, its address is learned
-    // the first time a tab you opened yourself (blank, no opener) turns into it, and kept.
-    store.defaults("newTabPages", []);
-    const startedBlank = new Set(); // tab ids created blank
-    const pageKey = (url) => String(url ?? "").split(/[?#]/)[0];
-    const isOtherAddon = (url) => /^moz-extension:\/\//i.test(url) && !String(url).startsWith(api.runtime?.getURL?.("") ?? "\0");
-    const isEmptyTab = (t) => isBlankUrl(t.url) || (typeof t.url === "string" && store.get("newTabPages").includes(pageKey(t.url)));
-    function learnNewTabPage(tab, changeInfo) {
-      if (!startedBlank.has(tab.id) || typeof changeInfo.url !== "string" || isBlankUrl(changeInfo.url)) return;
-      startedBlank.delete(tab.id);
-      if (tab.openerTabId != null || !isOtherAddon(changeInfo.url)) return;
-      const known = store.get("newTabPages");
-      const key = pageKey(changeInfo.url);
-      if (!known.includes(key)) store.set("newTabPages", [...known, key].slice(-8), { silent: true });
-    }
+    // recognised by address; when another add-on provides the new-tab page, Firefox says which page it is (modules/newtab.js).
+    const isEmptyTab = (t) => isBlankUrl(t.url) || modules.newtab.isOverride(t.url);
 
     async function refreshSuccessor(windowId) {
       const list = await windowTabs(windowId);

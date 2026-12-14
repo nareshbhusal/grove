@@ -26,7 +26,7 @@ const RETRY_AFTER_MS = 30_000;
 
 export default {
   name: "containers",
-  deps: ["tabs", "panels", "tree", "windows", "settings", "diagnostics"],
+  deps: ["tabs", "panels", "tree", "windows", "settings", "diagnostics", "newtab"],
 
   async setup({ api, bus, commands, store, log, modules }) {
     const { tabs, panels, tree, windows, settings, diagnostics } = modules;
@@ -249,8 +249,6 @@ export default {
     // new-tab page a moment later, and not always with an event that says so. So a blank tab is
     // watched: on every update of it, and by looking again a few times. Once it shows the new-tab
     // page it is swapped; once it shows anything else it is a real page and left alone.
-    const ownPages = api.runtime?.getURL?.("") || null;
-    const isOtherExtensionPage = (url) => /^moz-extension:\/\//i.test(url) && !(ownPages && url.startsWith(ownPages));
     const watching = new Map(); // tabId -> { timers }
     const stopWatching = (tabId) => {
       for (const t of watching.get(tabId) ?? []) clearTimeout(t);
@@ -271,9 +269,9 @@ export default {
       if (NEWTAB.test(url)) {
         stopWatching(tabId);
         await swapNewTab(tab, nodeId);
-      } else if (!EMPTY.test(url) && isOtherExtensionPage(url) && tab.openerTabId == null && tab.active) {
+      } else if (!EMPTY.test(url) && /^moz-extension:/i.test(url) && tab.openerTabId == null && tab.active && (await modules.newtab.refresh(), modules.newtab.isOverride(url))) {
         // Another add-on replaces the new-tab page: Firefox opens Ctrl+T blank, then loads that
-        // add-on's page. The tab was blank when it was created, so it was not opened to that page.
+        // add-on's page. Only that page: the options page of an add-on, or a page typed into the tab, is a real page.
         stopWatching(tabId);
         await swapNewTab(tab, nodeId, { fresh: true });
       } else if (!EMPTY.test(url)) {
