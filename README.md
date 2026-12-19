@@ -74,8 +74,11 @@ Everything is also reachable from the background console: `__grove.ctx.commands.
 
 Tree position means "where did this come from":
 
-- a link opened from a tab: **child** of that tab, appended so children read in the order you opened them
-- a tab you open yourself (Ctrl+T, the + button): **sibling** of the current tab, after the current tab's whole subtree (setting: child, or end of list)
+- a link opened from a tab: **child** of that tab. Where among its children is a setting (Settings → tabs → "A tab opened from a link goes…"): after the ones already there
+  (the default: oldest first), above them (newest first, right under the opener), or **together**: above the older children, but links opened within a few seconds of each other keep
+  the order you opened them in, as a block
+- a tab you open yourself (Ctrl+T, the + button): **sibling** of the current tab, after the current tab's whole subtree (setting: child, top of the folder or panel, or end of list)
+- the new tab that opens when the last loaded tab closes: always at the very **top** of the folder or panel you are in (never under the unloaded tab Firefox woke)
 - inside an open folder, new tabs land in that folder
 
 Whether a tab came from a link is decided from two independent signals
@@ -236,7 +239,7 @@ folder, which no extension can delete); searching looks in all of them, by the w
 **A panel's own bookmarks.** A panel can be linked to one real bookmark folder and show it in a section **above its tabs** (right-click the panel → *Show bookmarks*,
 which makes *Other Bookmarks › Grove › <panel name>* the first time, or *Bookmarks folder…* to use any folder you already have; Settings → Panels has the same).
 It is an ordinary Firefox folder: Sync, the Library and the address bar see it, and the manager above edits it. The section has a header that folds it away (and remembers
-that), a count, and a button for a new subfolder; it is a separate box, not part of the tab tree, so it never takes part in tab placement, hiding or the vim keys.
+that), a count, and a button for a new subfolder (so does a right-click on the header or on empty space in the list: *New folder…*); it is a separate box, not part of the tab tree, so it never takes part in tab placement, hiding or the vim keys.
 A click opens the page **in this panel**, or switches to a tab of **this panel** that already shows it (a page open in another panel does not count). Drag a tab, or a branch, onto the section
 (or onto its header, also while it is folded) to bookmark it there (the tab stays where it is: it is a copy); drag a link from a page to add it; select several, rename, move and delete work as in the manager. If the folder is
 deleted in Firefox, the panel forgets it. Private panels have none. An export carries the folder as its place (*Other › Grove › Work*), not an id, and an import links the panels it creates
@@ -248,7 +251,7 @@ the one before that, and so on. A tab you opened behind the current one (a doubl
 ever gone back to**: loaded tabs with a page (the most recent first; loaded ones the session has not shown yet follow, by Firefox's own `lastAccessed`), then loaded **empty** tabs
 (a blank page, the new-tab page, or the page of an add-on that replaces it). **When nothing loaded is left, closing opens a new tab** instead of loading an unloaded one (settings → tabs →
 "open a new tab instead…"; with it off, the most recent unloaded tab is used). Firefox cannot be told to open a new tab on close, only to prefer a tab, so in that last case it wakes an unloaded
-tab for an instant; Grove opens the new tab and puts that one back to sleep. Diagnostics → "Closing the tab you are looking at" shows, for each close, where Grove planned to go and where Firefox went. Never a tab of another
+tab for an instant; Grove opens the new tab (in the folder you are in, if you are focused into one) and puts that one back to sleep. It looks several times over half a second, since how long Firefox takes varies. Diagnostics → "Closing the tab you are looking at" shows, for each close, where Grove planned to go and where Firefox went. Never a tab of another
 panel or folder (those are hidden), never one in another window. Because it is set in advance, it holds however the tab is closed (Ctrl+W, the sidebar, `x`), and the
 unloaded tabs are skipped without being loaded. The order is the order you showed tabs since Grove started (Firefox's own `lastAccessed` orders tabs from before a restart).
 It looks again whenever something that changes the answer happens: you switch tabs, a tab is unloaded, loaded, closed, hidden or shown. Settings → tabs turns it off.
@@ -311,7 +314,7 @@ so Grove keeps **its own list** (Search engines on the settings page): a name, a
 **Export & import → Export JSON** and in the automatic backups (it is added back on import, never replacing an engine that is already there), and **Download engines (JSON)** exports it alone.
 
 Filling it: add engines by hand; **import Firefox's own file**: about:support → Profile Folder → Open Folder → `search.json.mozlz4` (the engines you added, with their keywords, icons and
-parameters; engines Firefox ships are left out unless you tick the box; engines that search by POST cannot be opened as a link and are listed as skipped); an **OpenSearch** `.xml`;
+parameters; engines Firefox ships are left out unless you tick the box; engines that search by POST cannot be opened as a link and are listed as skipped; Firefox keeps keywords as `@wiki`, and a box, ticked by default, makes them `wiki` as Grove's are; untick it to keep the @); an **OpenSearch** `.xml`;
 or a Grove engines file. "What Firefox lists" shows Firefox's own names, keywords and icons (all an extension can see) and which of them Grove lacks, with a shortcut to add the address.
 
 Using it: in the **address bar** type `gs`, a space, the engine's keyword, a space and your search (`gs wk red panda`; suggestions list your engines; Enter opens it where the address

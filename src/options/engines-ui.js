@@ -3,6 +3,7 @@
 // To drop the feature, delete this file, its <section> in options.html and its one call in options.js.
 
 import { cmd, h, toast } from "../sidebar/ui/client.js";
+import { stripAtSign } from "../lib/engines.js";
 
 const MOZLZ4 = [0x6d, 0x6f, 0x7a, 0x4c, 0x7a, 0x34, 0x30, 0x00];
 
@@ -30,6 +31,7 @@ export function mountEngines(root) {
   let editing = null; // an engine id, "new", or null
   let draft = { name: "", keyword: "", url: "", icon: "" };
   let lastImport = null;
+  let stripAt = true; // Firefox keeps keywords as "@wiki"
 
   const report = (p) => p.catch((e) => toast(e.message));
 
@@ -90,11 +92,11 @@ export function mountEngines(root) {
         h("button", { onclick: async () => { await report(cmd("engines:delete", { id: e.id })); load(); } }, "Delete")));
   }
 
-  async function importFile(file, all) {
+  async function importFile(file, all, stripAt) {
     const bytes = new Uint8Array(await file.arrayBuffer());
     const isMozlz4 = MOZLZ4.every((b, i) => bytes[i] === b);
     const args = isMozlz4 ? { mozlz4: toBase64(bytes) } : { text: new TextDecoder().decode(bytes) };
-    const r = await cmd("engines:import", { ...args, all });
+    const r = await cmd("engines:import", { ...args, all, stripAt });
     lastImport = r;
     toast(`${r.format} file: ${r.added} added${r.skipped.length ? `, ${r.skipped.length} skipped` : ""}.`);
     await load();
@@ -107,10 +109,11 @@ export function mountEngines(root) {
 
   function draw() {
     const all = h("input", { type: "checkbox" });
+    const strip = h("input", { type: "checkbox", checked: stripAt, onchange: (ev) => { stripAt = ev.target.checked; } });
     const file = h("input", { type: "file", style: { display: "none" } });
     file.addEventListener("change", async () => {
       const f = file.files[0];
-      if (f) await report(importFile(f, all.checked));
+      if (f) await report(importFile(f, all.checked, strip.checked));
       file.value = "";
     });
 
@@ -132,7 +135,8 @@ export function mountEngines(root) {
         " there (Firefox can stay open; Grove only reads a copy). From Grove (an engines export), or an OpenSearch .xml file, works too. Engines that are already here are left alone."),
       h("div", { class: "row-actions" },
         h("button", { onclick: () => file.click() }, "Choose a file…"),
-        h("label", { class: "inline" }, all, " also the engines Firefox ships with")),
+        h("label", { class: "inline" }, all, " also the engines Firefox ships with"),
+        h("label", { class: "inline" }, strip, " remove the @ in front of Firefox's keywords (“@wiki” becomes “wiki”)")),
       file,
       lastImport ? h("div", { class: "hint" },
         `Last import (${lastImport.format}): ${lastImport.found} found, ${lastImport.added} added.`,
@@ -152,7 +156,7 @@ export function mountEngines(root) {
               n.favIconUrl ? h("img", { class: "eng-icon", src: n.favIconUrl, alt: "", width: 16, height: 16 }) : h("span", { class: "eng-icon eng-tile" }, (n.name[0] ?? "?").toUpperCase()),
               h("div", { class: "eng-main" }, h("div", { class: "eng-name" }, n.name, n.alias ? h("span", { class: "eng-kw" }, n.alias) : "", n.isDefault ? h("span", { class: "eng-kw" }, "default") : "")),
               n.known ? h("span", { class: "hint" }, "in Grove")
-                : h("button", { onclick: () => { editing = "new"; draft = { name: n.name, keyword: n.alias, url: "", icon: n.favIconUrl.startsWith("data:") && n.favIconUrl.length > 65536 ? "" : n.favIconUrl }; draw(); root.scrollIntoView(); } }, "Add its address…"))))
+                : h("button", { onclick: () => { editing = "new"; draft = { name: n.name, keyword: stripAt ? stripAtSign(n.alias) : n.alias, url: "", icon: n.favIconUrl.startsWith("data:") && n.favIconUrl.length > 65536 ? "" : n.favIconUrl }; draw(); root.scrollIntoView(); } }, "Add its address…"))))
         : h("div", { class: "row-actions" }, h("button", { onclick: () => report(askFirefox()) }, "Show Firefox's list")));
   }
 

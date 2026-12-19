@@ -47,6 +47,16 @@ export default {
 
     settings.register("tabs", {
       openerChild: { type: "boolean", label: "Open links from a tab as its children", default: true },
+      childPlacement: {
+        type: "select",
+        label: "A tab opened from a link goes among its opener's children",
+        default: "end",
+        options: [
+          ["end", "After the ones already there (oldest first, the newest at the bottom)"],
+          ["start", "Above the ones already there (newest first, right under the opener)"],
+          ["burst", "Above the older ones, but links opened together (within a few seconds) keep the order you opened them in"],
+        ],
+      },
       newTabPlacement: {
         type: "select",
         label: "A tab you open yourself (Ctrl+T, + button) goes",
@@ -54,6 +64,7 @@ export default {
         options: [
           ["sibling", "Next to the current tab (sibling)"],
           ["child", "Under the current tab (child)"],
+          ["start", "At the top of the current folder or panel"],
           ["end", "At the end of the list"],
         ],
       },
@@ -267,14 +278,34 @@ export default {
       const nodes = tree.all();
       const activeId = nodeByTab.get(activeByWindow.get(windowId));
       const active = activeId ? nodes[activeId] : null;
-      if (rel !== "end" && sameView && active && !active.pinned && T.inView(nodes, active, view)) {
+      if (rel !== "end" && rel !== "start" && sameView && active && !active.pinned && T.inView(nodes, active, view)) {
         if (rel === "child") return { parentId: active.id, index: null, panelId: active.panelId };
         const spot = T.placeAfter(nodes, active.id, { type: "tab" });
         if (spot) return spot;
       }
-      // Nothing to anchor to: the end of the open folder, or of the panel.
-      return { parentId: sameView ? view.folderId : null, index: null, panelId };
+      // Nothing to anchor to (or "top" was asked for): the top or the end of the open folder, or of the panel.
+      return { parentId: sameView ? view.folderId : null, index: rel === "start" ? 0 : null, panelId };
     }
+
+    // Where a tab opened from a link goes among its opener's children (setting tabs.childPlacement).
+    // "burst": links opened together keep their order, as a block above the older children.
+    const BURST_MS = 4000;
+    const bursts = new Map(); // opener node id -> { lastId, at }
+    function childSpot(opener) {
+      const base = { parentId: opener.id, panelId: opener.panelId };
+      const mode = settings.get("tabs", "childPlacement");
+      if (mode === "start") return { ...base, index: 0 };
+      if (mode === "burst") {
+        const b = bursts.get(opener.id);
+        if (b && Date.now() - b.at < BURST_MS) {
+          const at = T.childrenOf(tree.all(), opener.id, opener.panelId).findIndex((k) => k.id === b.lastId);
+          if (at >= 0) return { ...base, index: at + 1 };
+        }
+        return { ...base, index: 0 };
+      }
+      return { ...base, index: null };
+    }
+    const noteChild = (openerId, nodeId) => bursts.set(openerId, { lastId: nodeId, at: Date.now() });
 
     async function createNode(tab, claim) {
       // The tab itself says its window is private, even if Firefox has not announced the window yet:
@@ -291,7 +322,7 @@ export default {
         const sourceTabId = tab.openerTabId ?? navSource.get(tab.id);
         opener = await usableOpener(tab, sourceTabId);
         if (opener && !tab.pinned && settings.get("tabs", "openerChild")) {
-          placement = { parentId: opener.id, index: null, panelId: opener.panelId };
+          placement = childSpot(opener);
           signal = tab.openerTabId != null ? "opener" : "navigation";
         } else {
           placement = manualPlacement(tab.windowId, null);
@@ -309,6 +340,7 @@ export default {
       stamp(tab.id, node.id);
 
       placed.set(node.id, { parentId: tree.get(node.id)?.parentId ?? null, signal, at: Date.now() });
+      if (opener && (signal === "opener" || signal === "navigation") && tree.get(node.id)?.parentId === opener.id) noteChild(opener.id, node.id);
       diagnostics.log("placement", {
         url: tab.incognito ? "(private tab)" : tab.url, // the log must not keep what you browse privately
         signal,
@@ -449,7 +481,9 @@ export default {
       const tab = await api.tabs.get(tabId).catch(() => null);
       const opener = tab ? await usableOpener(tab, sourceTabId) : null;
       if (!opener || T.isAncestor(tree.all(), nodeId, opener.id)) return;
-      if (await tree.move({ id: nodeId, parentId: opener.id, index: null })) {
+      const spot = childSpot(opener);
+      if (await tree.move({ id: nodeId, parentId: opener.id, index: spot.index })) {
+        noteChild(opener.id, nodeId);
         rec.signal = "navigation (late)";
         rec.parentId = opener.id;
         diagnostics.log("placement", { url: tab.incognito ? "(private tab)" : tab.url, signal: rec.signal, result: `moved inside “${nodeLabel(opener.id)}”` });
@@ -609,18 +643,38 @@ export default {
     // The tab you were looking at closed with only unloaded tabs left to go to, and Firefox has woken one of them
     // (it cannot be told to skip them). Open a new tab instead, and put the one it woke back to sleep.
     async function openNewInstead(windowId, { asleep }, closedNode) {
-      await new Promise((r) => setTimeout(r, 40)); // let Firefox finish choosing
-      const list = await windowTabs(windowId);
-      const woke = list.find((t) => t.active);
-      if (!woke || !asleep.has(woke.id)) return; // it went somewhere loaded after all
-      await commands.run("tab:new", { windowId, ...(closedNode && !closedNode.private && closedNode.panelId ? { panelId: closedNode.panelId } : {}) });
+      // Firefox takes a moment to choose and to wake the tab, and how long varies: look a few times over the next
+      // half second, and act the first time the tab in front is one of the unloaded ones.
+      let seenActive = null;
+      for (const wait of [40, 80, 160, 300]) {
+        await new Promise((r) => setTimeout(r, wait));
+        const list = await windowTabs(windowId);
+        const woke = list.find((t) => t.active);
+        seenActive = woke;
+        if (!woke || !asleep.has(woke.id)) continue; // not (yet) one of them
+        // Where the new tab goes: the top of the place you are looking at (the folder you are in, or the panel),
+        // never under the tab Firefox woke.
+        const view = windows.getView(windowId);
+        const place = closedNode && !closedNode.private && closedNode.panelId === view.panelId
+          ? { panelId: view.panelId, relation: "start" }
+          : closedNode && !closedNode.private && closedNode.panelId ? { panelId: closedNode.panelId, relation: "start" } : { relation: "start" };
+        await commands.run("tab:new", { windowId, ...place });
+        diagnostics.log("close", {
+          url: closedNode ? (closedNode.private ? "(private tab)" : closedNode.url) : "-",
+          expected: "none (only unloaded tabs left)",
+          went: woke.incognito ? "(private tab)" : woke.url,
+          result: "opened a new tab at the top of where you were and put the unloaded one back to sleep",
+        });
+        await api.tabs.discard(woke.id).catch(() => {}); // it had started loading; ignore if Firefox will not
+        return;
+      }
+      // Firefox went somewhere else (or nowhere): leave it, but say so, so the log shows what happened.
       diagnostics.log("close", {
         url: closedNode ? (closedNode.private ? "(private tab)" : closedNode.url) : "-",
         expected: "none (only unloaded tabs left)",
-        went: woke.incognito ? "(private tab)" : woke.url,
-        result: "opened a new tab and put the unloaded one back to sleep",
+        went: !seenActive ? "-" : seenActive.incognito ? "(private tab)" : seenActive.url,
+        result: "Firefox did not go to an unloaded tab: left alone",
       });
-      await api.tabs.discard(woke.id).catch(() => {}); // it had started loading; ignore if Firefox will not
     }
 
     // Many things change the answer at once (a switch, a tab unloaded, a panel shown): look once, shortly after.

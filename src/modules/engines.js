@@ -22,7 +22,8 @@
 //   engines:setDrop { id }                        -> { dropEngine }      ("" = Firefox's default engine)
 //   engines:open    { id | keyword, query, windowId?, panelId?, disposition? } -> { opened, url }
 //   engines:export                                -> { filename, mime, text }
-//   engines:import  { text? | mozlz4?, mode?: "merge"|"replace", all? } -> { added, skipped, unsupported, format }
+//   engines:import  { text? | mozlz4?, mode?: "merge"|"replace", all?, stripAt? } -> { added, skipped, unsupported, format }
+//                   stripAt (default true): a Firefox file keeps "@wiki"; the keyword becomes "wiki"
 //   engines:firefox                               -> [{ name, alias, favIconUrl, isDefault, known }]  Firefox's own list
 
 import { uid } from "../lib/util.js";
@@ -202,7 +203,7 @@ export default {
     }), { title: "Export search engines" });
 
     // text: Grove JSON, Firefox's settings JSON or an OpenSearch file. mozlz4: Firefox's search.json.mozlz4, as base64.
-    commands.register("engines:import", ({ text = null, mozlz4 = null, mode = "merge", all = false }) => {
+    commands.register("engines:import", ({ text = null, mozlz4 = null, mode = "merge", all = false, stripAt = true }) => {
       let incoming;
       let unsupported = [];
       let format;
@@ -211,7 +212,7 @@ export default {
       }
       const kind = sniff(text);
       if (kind === "grove") { incoming = fromGroveJson(JSON.parse(text)); format = "Grove"; }
-      else if (kind === "firefox") { ({ engines: incoming, unsupported } = fromFirefoxSettings(JSON.parse(text), { all })); format = "Firefox"; }
+      else if (kind === "firefox") { ({ engines: incoming, unsupported } = fromFirefoxSettings(JSON.parse(text), { all, stripAt })); format = "Firefox"; }
       else if (kind === "opensearch") { incoming = fromOpenSearch(text); format = "OpenSearch"; }
       else throw new Error("This file is not a Grove engines file, Firefox's search.json.mozlz4, or an OpenSearch description.");
       const d = data();

@@ -88,10 +88,14 @@ export function fromGroveJson(data) {
   return (Array.isArray(data.engines) ? data.engines : []).map(({ name, keyword, url, icon }) => ({ name, keyword, url, icon }));
 }
 
+// Firefox keeps a keyword with the "@" the address bar wants in front of it ("@wiki"); Grove's keywords are plain words.
+export const stripAtSign = (keyword) => String(keyword ?? "").replace(/^@+/, "");
+
 // Firefox's search.json.mozlz4, unpacked and parsed. Only engines you added yourself are taken
 // (not the ones Firefox ships or an add-on or policy provides) unless `all`.
+// `stripAt` (default on) drops the "@" in front of each keyword.
 // -> { engines, unsupported: [name] }   (an engine that searches by POST cannot be opened as a link)
-export function fromFirefoxSettings(data, { all = false } = {}) {
+export function fromFirefoxSettings(data, { all = false, stripAt = true } = {}) {
   const list = Array.isArray(data?.engines) ? data.engines : null;
   if (!list) throw new Error("This does not look like Firefox's search settings (no engines in it)");
   const engines = [];
@@ -112,7 +116,8 @@ export function fromFirefoxSettings(data, { all = false } = {}) {
       const q = params.map((p) => `${encodeURIComponent(p.name)}=${String(p.value ?? "").replace(/\{searchTerms\??\}/g, "%s")}`).join("&");
       url += (url.includes("?") ? "&" : "?") + q;
     }
-    const keyword = clean(e._metaData?.alias ?? e.alias ?? (Array.isArray(e.aliases) ? e.aliases[0] : "")).toLowerCase().replace(/\s+/g, "");
+    let keyword = clean(e._metaData?.alias ?? e.alias ?? (Array.isArray(e.aliases) ? e.aliases[0] : "")).toLowerCase().replace(/\s+/g, "");
+    if (stripAt) keyword = stripAtSign(keyword);
     const mapped = e._iconMapObj && typeof e._iconMapObj === "object" ? Object.values(e._iconMapObj).find((v) => typeof v === "string") : "";
     const icon = typeof e._iconURL === "string" ? e._iconURL : typeof e.iconURL === "string" ? e.iconURL : mapped || "";
     engines.push({ name, keyword, url, icon });

@@ -258,3 +258,22 @@ test("engines:open builds the URL from typed terms", async () => {
   const r = await t.run("engines:open", { id: engine.id, query: "grove tabs" });
   assert.equal(r.url, "https://en.wikipedia.org/?search=grove%20tabs");
 });
+
+test("Firefox keeps keywords as “@wiki”: the @ is removed unless asked to keep it", async () => {
+  const at = { ...FIREFOX, engines: FIREFOX.engines.map((e) => (e._metaData?.alias ? { ...e, _metaData: { alias: `@${e._metaData.alias}` } } : e)) };
+  assert.deepEqual(fromFirefoxSettings(at).engines.map((e) => e.keyword), ["wk", "old"], "on by default");
+  assert.deepEqual(fromFirefoxSettings(at, { stripAt: false }).engines.map((e) => e.keyword), ["@wk", "@old"]);
+  assert.equal(fromFirefoxSettings({ engines: [{ _name: "X", _loadPath: "[user]", _metaData: { alias: "@@x" }, _urls: [{ template: "https://x.test/?q={searchTerms}" }] }] }).engines[0].keyword, "x");
+  assert.equal(fromFirefoxSettings(FIREFOX, { stripAt: true }).engines[0].keyword, "wk", "keywords without one are untouched");
+
+  const t = await boot();
+  const bytes = writeMozlz4(JSON.stringify(at));
+  const r = await t.run("engines:import", { mozlz4: b64(bytes) });
+  assert.equal(r.added, 2);
+  assert.deepEqual((await t.run("engines:list")).engines.map((e) => e.keyword), ["wk", "old"]);
+  const t2 = await boot();
+  await t2.run("engines:import", { mozlz4: b64(bytes), stripAt: false });
+  assert.deepEqual((await t2.run("engines:list")).engines.map((e) => e.keyword), ["@wk", "@old"]);
+  // the address bar can use them as typed: "gs wk pandas"
+  assert.equal((await t.run("engines:open", { keyword: "wk", query: "pandas" })).url.includes("search=pandas"), true);
+});

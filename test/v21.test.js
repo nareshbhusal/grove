@@ -182,3 +182,117 @@ test("a tab's menu offers 'Copy link' with its address; several tabs copy all th
   const blank = await t.run("ui:menu", { id: t.nodeByUrl("about:blank") });
   assert.equal(blank.find((i) => i.id === "copy-link"), undefined, "nothing to copy on a blank tab");
 });
+
+// ---- closing: when only unloaded tabs are left in the place you are looking at ----
+
+async function folderSetup() {
+  const t = await boot({ seed: ["a", "u", "b", "c"].map((n, i) => ({ url: U(n), active: i === 0 })) });
+  const f = await t.run("folder:create", { name: "F", panelId: t.panelId, nodeIds: [t.nodeByUrl(U("a")), t.nodeByUrl(U("u"))], windowId: t.winId });
+  const folderId = f.id ?? f;
+  await settle(150);
+  await t.m.windows.setView(t.winId, { panelId: t.panelId, folderId });
+  await settle(300);
+  await t.run("tab:unload", { id: t.nodeByUrl(U("u")) });
+  await settle(200);
+  return { t, folderId };
+}
+
+test("in a focused folder with only unloaded tabs left, closing opens a new tab in that folder and stays there", async () => {
+  const { t, folderId } = await folderSetup();
+  await t.browser.tabs.remove(t.tabByUrl(U("a")).id);
+  await settle(600);
+  const fresh = [...t.sim.tabs.values()].find((x) => x.url === "about:newtab");
+  assert.ok(fresh?.active, "a new tab is in front");
+  assert.equal(t.m.tree.get(t.nodeOf(fresh.id)).parentId, folderId, "inside the folder you were in");
+  assert.deepEqual(t.m.windows.getView(t.winId), { panelId: t.panelId, folderId }, "still in the folder");
+  assert.equal(t.tabByUrl(U("u")).discarded, true, "the unloaded tab is asleep again");
+  assert.equal(t.tabByUrl(U("b")).hidden, true, "the loaded tabs outside the folder were never an option");
+});
+
+test("it does not matter how long Firefox takes to wake the unloaded tab", async () => {
+  const { t } = await folderSetup();
+  const update = t.browser.tabs.update.bind(t.browser.tabs);
+  t.browser.tabs.update = async (id, props) => {
+    if (props?.active && t.sim.tabs.get(id)?.discarded) await new Promise((r) => setTimeout(r, 150)); // a slow choice
+    return update(id, props);
+  };
+  await t.browser.tabs.remove(t.tabByUrl(U("a")).id);
+  await settle(900);
+  assert.ok([...t.sim.tabs.values()].some((x) => x.url === "about:newtab" && x.active), "the new tab is in front");
+  assert.equal(t.tabByUrl(U("u")).discarded, true);
+});
+
+// ---- where a tab opened from a link goes among its opener's children ----
+
+const kidsOf = (t, opener) => t.m.tree.childrenOf?.(t.nodeByUrl(opener))?.map?.((n) => n.url)
+  ?? Object.values(t.m.tree.all()).filter((n) => n.parentId === t.nodeByUrl(opener)).sort((a, b) => a.order - b.order).map((n) => n.url);
+
+async function linksFrom(t, from, names) {
+  for (const n of names) { await t.sim.openFrom(t.tabByUrl(from).id, U(n)); await settle(40); }
+  await settle(100);
+}
+
+test("links open as children: oldest first by default, newest first on request", async () => {
+  const t = await boot({ seed: [{ url: U("p"), active: true }] });
+  await linksFrom(t, U("p"), ["k1", "k2", "k3"]);
+  assert.deepEqual(kidsOf(t, U("p")), [U("k1"), U("k2"), U("k3")]);
+  await t.run("settings:set", { module: "tabs", key: "childPlacement", value: "start" });
+  await linksFrom(t, U("p"), ["k4", "k5"]);
+  assert.deepEqual(kidsOf(t, U("p")), [U("k5"), U("k4"), U("k1"), U("k2"), U("k3")]);
+});
+
+test("'together' mode: a burst of links keeps its order above the older children; a later one starts a new block on top", async () => {
+  const t = await boot({ seed: [{ url: U("p"), active: true }] });
+  await t.run("settings:set", { module: "tabs", key: "childPlacement", value: "burst" });
+  await linksFrom(t, U("p"), ["a1", "a2", "a3"]);
+  assert.deepEqual(kidsOf(t, U("p")), [U("a1"), U("a2"), U("a3")]);
+  await new Promise((r) => setTimeout(r, 4100)); // a pause
+  await linksFrom(t, U("p"), ["b1", "b2"]);
+  assert.deepEqual(kidsOf(t, U("p")), [U("b1"), U("b2"), U("a1"), U("a2"), U("a3")]);
+});
+
+test("the late 'opened from' signal follows the same order", async () => {
+  const t = await boot({ seed: [{ url: U("p"), active: true }] });
+  await t.run("settings:set", { module: "tabs", key: "childPlacement", value: "start" });
+  await t.sim.openFrom(t.tabByUrl(U("p")).id, U("k1"), { signal: "late" });
+  await settle(100);
+  await t.sim.openFrom(t.tabByUrl(U("p")).id, U("k2"), { signal: "late" });
+  await settle(150);
+  assert.deepEqual(kidsOf(t, U("p")), [U("k2"), U("k1")]);
+});
+
+test("a tab you open yourself can go to the top of the list", async () => {
+  const t = await boot({ seed: [{ url: U("a"), active: true }, { url: U("b") }] });
+  await t.run("settings:set", { module: "tabs", key: "newTabPlacement", value: "start" });
+  await t.run("tab:new", { windowId: t.winId });
+  await settle(100);
+  const top = Object.values(t.m.tree.all()).filter((n) => n.parentId === null && n.panelId === t.panelId).sort((x, y) => x.order - y.order)[0];
+  assert.equal(top.url, "about:newtab");
+});
+
+test("the new tab after the last loaded one closes goes to the very top of the folder you are in", async () => {
+  const { t, folderId } = await folderSetup();
+  // a deeper tab inside the folder, so 'a child of a child' would be possible
+  await t.browser.tabs.remove(t.tabByUrl(U("a")).id);
+  await settle(600);
+  const fresh = [...t.sim.tabs.values()].find((x) => x.url === "about:newtab");
+  const kids = Object.values(t.m.tree.all()).filter((n) => n.parentId === folderId).sort((x, y) => x.order - y.order);
+  assert.equal(kids[0].id, t.nodeOf(fresh.id), "first in the folder");
+  assert.equal(t.m.tree.get(kids[0].id).parentId, folderId);
+});
+
+test("and in a panel (no folder focused) it is the first tab of the panel, not under the unloaded tab", async () => {
+  const t = await boot({ seed: [{ url: U("a"), active: true }, { url: U("u") }] });
+  const child = await t.sim.openFrom(t.tabByUrl(U("u")).id, U("deep"));
+  await settle(150);
+  for (const n of ["u", "deep"]) await t.run("tab:unload", { id: t.nodeByUrl(U(n)) });
+  await settle(150);
+  await t.browser.tabs.remove(t.tabByUrl(U("a")).id);
+  await settle(700);
+  const fresh = [...t.sim.tabs.values()].find((x) => x.url === "about:newtab");
+  assert.ok(fresh?.active);
+  const node = t.m.tree.get(t.nodeOf(fresh.id));
+  assert.equal(node.parentId, null, "top level");
+  const top = Object.values(t.m.tree.all()).filter((n) => n.parentId === null && n.panelId === t.panelId).sort((x, y) => x.order - y.order)[0];
+  assert.equal(top.id, node.id);
+});

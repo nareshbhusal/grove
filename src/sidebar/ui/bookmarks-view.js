@@ -516,6 +516,14 @@ export function createBookmarksView({ root, getState, getWindowId, showMenu, onT
     menuFor(e, node);
   });
 
+  // Right-click anywhere else in the bookmarks (the empty part of the list, its header, an empty folder's hint):
+  // make a folder there, where a drop on the empty part would land. Rows have their own menu, and text fields keep the browser's.
+  root.addEventListener("contextmenu", (e) => {
+    if (e.defaultPrevented || e.target.closest?.("input, textarea")) return;
+    e.preventDefault();
+    showMenu(e, [{ label: "New folder…", onSelect: () => makeFolder(null) }]);
+  });
+
   // ---- drag and drop ----------------------------------------------------
 
   const clearDrop = () => list.querySelectorAll(".drop-before,.drop-after,.drop-inside").forEach((x) => x.classList.remove("drop-before", "drop-after", "drop-inside"));
