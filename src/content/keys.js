@@ -106,50 +106,56 @@
     return el;
   }
 
-  // Every box that might be the one to scroll, best guess first: the one you are in, those under the middle
-  // of the window, the page, then everything else that scrolls, largest in view first. Lazy: a good guess
-  // costs nothing more.
-  function* scrollCandidates(win) {
+  // The boxes in the window that scroll, those holding a point we probe first, then the rest, biggest in view first.
+  // Big means the main part of an app (its content panel), small means a widget (a ticker, a consent box, a list
+  // in a corner): the big one is what a key should move. Lazy per caller: only asked when the page itself is not it.
+  function boxesInView(win) {
     const doc = win.document;
-    const root = doc.scrollingElement || doc.documentElement;
-    for (let el = doc.activeElement; el && el !== doc.body && el !== doc.documentElement; el = hostOf(el)) yield el;
+    const area = new Map();
+    const visible = (el) => {
+      const r = el.getBoundingClientRect();
+      return Math.max(0, Math.min(r.right, win.innerWidth) - Math.max(r.left, 0)) * Math.max(0, Math.min(r.bottom, win.innerHeight) - Math.max(r.top, 0));
+    };
+    const note = (el) => { if (!area.has(el) && scrollable(el, win)) { const a = visible(el); if (a > 0) area.set(el, a); } };
+    // what is under a few points (this also reaches into shadow trees whatever the size of the page)
     for (const [fx, fy] of [[0.5, 0.5], [0.5, 0.25], [0.5, 0.75], [0.25, 0.5], [0.75, 0.5]]) {
-      for (let el = deepAt(doc, win.innerWidth * fx, win.innerHeight * fy); el; el = hostOf(el)) yield el;
+      for (let el = deepAt(doc, win.innerWidth * fx, win.innerHeight * fy); el; el = hostOf(el)) note(el);
     }
-    yield root;
-    if (doc.body) yield doc.body;
-    const rest = [];
     let seen = 0;
     const visit = (scope) => {
       for (const el of scope.querySelectorAll("*")) {
         if (++seen > 6000) return;
-        if (scrollable(el, win)) {
-          const r = el.getBoundingClientRect();
-          const area = Math.max(0, Math.min(r.right, win.innerWidth) - Math.max(r.left, 0)) * Math.max(0, Math.min(r.bottom, win.innerHeight) - Math.max(r.top, 0));
-          if (area > 0) rest.push([area, el]);
-        }
+        note(el);
         const shadow = el.openOrClosedShadowRoot ?? el.shadowRoot;
         if (shadow) visit(shadow);
       }
     };
     visit(doc);
-    rest.sort((a, b) => b[0] - a[0]);
-    for (const [, el] of rest) yield el;
+    return [...area].sort((x, y) => y[1] - x[1]).map(([el]) => el);
   }
 
-  // What a page scrolls, for a key that goes `dir` (1 down, -1 up, 0 either): the first box that can scroll
-  // and still has room that way, or null. Many apps leave the page itself fixed and scroll a panel (often a
-  // custom element, or a box inside a component's shadow tree), so the page is one candidate, not the answer.
+  // Does the page itself scroll by a real amount? (Not the few pixels some layouts overflow by.)
+  function pageIsTheScroller(win) {
+    const root = win.document.scrollingElement || win.document.documentElement;
+    const m = measures(root);
+    return pageScrolls(win) && m.total - m.view > Math.max(48, m.view * 0.05);
+  }
+
+  // What a page scrolls, for a key that goes `dir` (1 down, -1 up, 0 either), or null: as the browser's own keys do,
+  //   1. the box you are in (where the focus is) if it can go that way,
+  //   2. else the page, when the page scrolls by a real amount: and then only the page, even when it is at its end
+  //      (a widget on the page, a box under the middle of the window, must not take the keys the page is meant to get),
+  //   3. else, for apps that leave the page fixed and scroll a panel (often a custom element, or a box inside a
+  //      component's shadow tree): the biggest box in view that can go that way,
+  //   4. last, the page and body whatever their size.
   function findScroller(win, dir = 0) {
     const doc = win.document;
     const root = doc.scrollingElement || doc.documentElement;
-    const tried = new Set();
-    for (const el of scrollCandidates(win)) {
-      if (!el || tried.has(el)) continue;
-      tried.add(el);
-      const ok = el === root ? pageScrolls(win) : scrollable(el, win);
-      if (ok && canMove(measures(el), dir)) return el;
-    }
+    const usable = (el) => (el === root ? pageScrolls(win) : scrollable(el, win)) && canMove(measures(el), dir);
+    for (let el = doc.activeElement; el && el !== doc.body && el !== doc.documentElement; el = hostOf(el)) if (usable(el)) return el;
+    if (pageIsTheScroller(win)) return root;
+    for (const el of boxesInView(win)) if (usable(el)) return el;
+    for (const el of [root, doc.body]) if (el && usable(el)) return el;
     return null;
   }
 
@@ -269,6 +275,7 @@
     b.runtime.onMessage?.addListener((msg) => {
       if (msg?.type === "vim:active") take(msg);
     });
+    let lastBox = null;
     const find = globalThis.groveFind?.create(window);
     const hints = globalThis.groveHints?.create(window, {
       chars: () => hintChars,
@@ -281,7 +288,10 @@
       hinting: () => hintOn,
       find,
       scroll: (action, opts) => {
-        const el = findScroller(window, DIRECTION[action] ?? 0);
+        const dir = DIRECTION[action] ?? 0;
+        // A key that is held repeats every few milliseconds: keep to the box it started with while it can still go on.
+        const el = opts.held && lastBox?.isConnected && lastBox !== document.body && scrollable(lastBox, window) && canMove(measures(lastBox), dir) ? lastBox : findScroller(window, dir);
+        lastBox = el;
         if (el) scrollElement(el, action, window, opts);
       },
       send: (action) => { b.runtime.sendMessage({ type: "vim:key", action }).catch(() => {}); },

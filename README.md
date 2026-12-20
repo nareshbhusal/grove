@@ -157,11 +157,11 @@ and are ignored while you type in a field or hold Ctrl, Alt or Meta.
 | `H`, `L` | back, forward (the arrows next to the address bar) |
 | `<<`, `>>` | move the tab up, down among its siblings (Shift+, and Shift+. pressed twice); never across levels, children travel with it |
 
-`j k d u gg G` are the scroll keys: they scroll the box you are in, else whatever is under the middle of the window, else the page, and the
-list while the sidebar is focused. Many apps leave the page itself fixed and scroll a panel instead (often a custom element, or a box inside a
-component's shadow tree), so the page is only one candidate: the first box that can scroll *and still has room that way* is used, and a panel
-that has reached its end hands over to the one around it, as the browser's own scrolling does. Holding `j`/`k`/`d`/`u` keeps scrolling. A separate setting turns
-them off, for pages or extensions that own those keys.
+`j k d u gg G` are the scroll keys. They move what the browser's own keys would: the box the focus is in (if it can go that way), else **the page**, whenever the page scrolls by a real
+amount. A widget on the page, a ticker, a consent box, a list under the middle of the window never takes them (a page at its end stays at its end; that was a bug: such a box
+took every key that goes *down* while the page itself still took the ones that go up). Only when the page does not scroll (an app that fixes the page and scrolls a panel, often a custom element or a box inside a shadow tree)
+the **biggest** box in view that can go that way is used. In the sidebar they scroll the list. Holding `j`/`k`/`d`/`u` keeps scrolling the same box. A separate setting turns
+them off, for pages or extensions that own those keys. `test/browser/` has page shapes to check this against in a real browser (Playwright, not part of `npm test`).
 
 **Link hints (`f`).** Every link, button, field and other clickable thing in view gets a short label, a dark chip with a mint edge (fields are violet), so it is not the usual yellow
 and reads on light and dark pages alike, sitting on its top-left corner. Type the label to click it: links open, buttons press, a text field gets the cursor (the letters you
@@ -247,7 +247,7 @@ to it again (making the folder if the file's bookmarks did not hold it).
 
 **After a close, or an unload.** Firefox decides which tab to show when the one you are looking at closes, and it can pick a tab that is not loaded (showing it loads it).
 Firefox lets an extension name that tab (`tabs.update`, `successorTabId`), so Grove keeps one named on the tab you are looking at: the one you showed just before it, else
-the one before that, and so on. A tab you opened behind the current one (a double-click, a middle-click) and have not shown yet counts as the one you used last. **Tabs that are loaded come first, and only they are
+the one before that, and so on. A tab you opened behind the current one (a double-click, a middle-click) and have not shown yet counts as the one you used last, from the moment it opened (even though a link's tab is announced blank and gets its page a moment later); several of them are used newest first, before the tabs you had viewed earlier. **Tabs that are loaded come first, and only they are
 ever gone back to**: loaded tabs with a page (the most recent first; loaded ones the session has not shown yet follow, by Firefox's own `lastAccessed`), then loaded **empty** tabs
 (a blank page, the new-tab page, or the page of an add-on that replaces it). **When nothing loaded is left, closing opens a new tab** instead of loading an unloaded one (settings → tabs →
 "open a new tab instead…"; with it off, the most recent unloaded tab is used). Firefox cannot be told to open a new tab on close, only to prefer a tab, so in that last case it wakes an unloaded

@@ -457,8 +457,9 @@ export default {
       const claim = ci >= 0 ? claims.splice(ci, 1)[0] : undefined;
       // A tab opened behind the one you are on (a double-click, a middle-click) has not been shown yet, but you
       // did just open it: it counts as the last one used, like one you had been in. Not a tab session restore
-      // brings back (its lastAccessed is from before).
-      if (!isBlankUrl(tab.url) && !tab.active && !tab.discarded && !(tab.lastAccessed > 1e12 && Date.now() - tab.lastAccessed > 30_000)) { seen.set(tab.id, ++visits); scheduleSuccessor(tab.windowId); }
+      // brings back (its lastAccessed is from before). Blank at this moment does not matter: a link's tab is usually announced
+      // blank and gets its page a moment later, and a tab that stays empty is passed over by its address anyway.
+      if (!tab.active && !tab.discarded && !(tab.lastAccessed > 1e12 && Date.now() - tab.lastAccessed > 30_000)) { seen.set(tab.id, ++visits); scheduleSuccessor(tab.windowId); }
       const work = ingest(tab, { claim }).then(async (nodeId) => {
         pending.delete(tab.id);
         wake(tab.id);

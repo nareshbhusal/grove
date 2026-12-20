@@ -249,3 +249,33 @@ test("closing: the new-tab page of another add-on counts as empty", async () => 
   await t.closeActive(); // b: not the add-on's empty page although it was shown just before
   assert.equal(t.active().url, U("a"));
 });
+
+// ---- tabs opened behind that start blank and get their page a moment later (links usually do) ----
+
+test("closing: a tab opened behind counts even when it was blank at the moment Firefox announced it", async () => {
+  const t = await setup(["a", "b", "c"]);
+  await t.visit("b", "c"); // a, b, c shown in that order
+  const blank = await t.browser.tabs.create({ windowId: t.winId, active: false, openerTabId: t.tab("c").id }); // announced blank
+  await wait(LOOK);
+  await t.sim.navigate(blank.id, U("e")); // its page arrives
+  await wait(LOOK);
+  await t.closeActive(); // c
+  assert.equal(t.active().url, U("e"), "the one opened behind, not b, which was only shown before");
+});
+
+test("closing: several opened behind are used newest first, then the ones you had viewed", async () => {
+  const t = await setup(["a", "b"]);
+  await t.visit("b");
+  for (const n of ["x", "y"]) {
+    const o = await t.browser.tabs.create({ windowId: t.winId, active: false });
+    await wait(LOOK);
+    await t.sim.navigate(o.id, U(n));
+    await wait(LOOK);
+  }
+  await t.closeActive(); // b
+  assert.equal(t.active().url, U("y"));
+  await t.closeActive();
+  assert.equal(t.active().url, U("x"));
+  await t.closeActive();
+  assert.equal(t.active().url, U("a"));
+});
