@@ -67,8 +67,65 @@ Pinned tabs are not listed by Grove yet, so with the strip hidden they are out o
 | Export JSON / Markdown / bookmarks HTML; import JSON (merge or replace); notes included | `modules/io.js` |
 | Settings page generated from module-declared schemas, plus a diagnostics log you can switch off | `modules/settings.js`, `modules/diagnostics.js`, `options/` |
 
-Shortcuts: `Alt+Shift+Period` / `Alt+Shift+Comma` next/previous panel.
+Shortcuts: `Alt+Shift+Period` / `Alt+Shift+Comma` next/previous panel. All shortcuts can be changed in Settings → Shortcuts.
 Everything is also reachable from the background console: `__grove.ctx.commands.list()`.
+
+### Alt+number counts the rows you see
+
+`Alt+1`…`Alt+8` (`Alt+9`: the last tab) and `Ctrl+PageUp`/`PageDown` are Firefox's own keys and count the tabs in Firefox's
+own strip. Grove keeps that strip in the order of the sidebar, as if the tree had no branches:
+
+```
+x            Alt+1
+y            Alt+2
+├ ya         Alt+3
+└ yb         Alt+4
+z            Alt+5
+```
+
+- Folders and notes are not tabs and take no number.
+- Tabs folded away come after the rows that show, so they use up no numbers (`Alt+9` can therefore land on one of them).
+- Tabs that are not loaded are counted, unless you untick "Alt+number counts tabs that are not loaded": then they stand
+  aside the same way, after everything else, and the numbers go to loaded tabs. Loading one gives it its place back.
+- Other panels, and everything outside a folder you are in, are hidden and not counted.
+- Pinned tabs come first: Firefox insists, and Grove does not list them.
+- A tab in a split view or in one of Firefox's own tab groups is left where it is.
+- The tree decides. A tab you drag about in Firefox's own strip is put back at the next change.
+
+To leave Firefox's order alone, turn off "Keep Firefox's tab order the same as the sidebar" in the settings (`modules/tabstrip.js`).
+
+### The tree menu: look around without switching
+
+`Alt+Shift+Space` shows the tree of the window you are in, with the keyboard on the tab you are on. Nothing switches until you
+choose. Where it opens is your choice (Settings → switcher): **a drop-down from the toolbar** (the default; the Grove toolbar button
+always opens this one) or **in the sidebar**, over the tab list (the same shortcut again closes it; a closed sidebar is opened).
+
+Change the shortcut in Settings → Shortcuts: press the new combination, or type its name. `Alt+Space` is allowed, but Ubuntu and
+Windows use it for the window menu, so it never reaches Firefox until you free it there (Ubuntu:
+`gsettings set org.gnome.desktop.wm.keybindings activate-window-menu "[]"`).
+
+In the sidebar the menu needs keys, and Firefox does not reliably move the keyboard into a sidebar from a shortcut
+([bug 1502713](https://bugzilla.mozilla.org/show_bug.cgi?id=1502713)). So while the menu is up, the web page you are on passes its keys
+to it and sees none of them (`content/menukeys.js`); clicking the page, switching tabs or a minute without a key ends that. On pages
+extensions cannot run on (`about:…`, add-on pages, addons.mozilla.org) the drop-down opens instead. A few pages, such as the PDF viewer,
+cannot pass keys on either: the menu says so, and a click on it lets you use it.
+
+| Keys | Does |
+| --- | --- |
+| `j` `k`, arrows, `Ctrl+N` `Ctrl+P` | move |
+| `gg` `G`, `Home` `End`; `d` `u`, `PageDown` `PageUp` | ends; ten rows |
+| `l` `h`, right, left | unfold / into the first child; fold / to the parent |
+| `Enter`, `o`, click | open the tab, or go into the folder |
+| `/` | filter every panel by title and address (the words and quotes of the sidebar's search); `Esc`, or `Backspace` on an empty box, goes back |
+| `gt`, `gs` or `gT`; `Tab` `Shift+Tab`, `]` `[` | the next, previous panel's tree |
+| `Backspace` | inside a folder: show what is around it |
+| `x`, `Delete` | close the highlighted tab (`Ctrl+Shift+T` brings it back) |
+| `1`…`9` | open what `Alt+` that number would (the numbers are shown on the rows) |
+| `Esc`, `q` | close the menu |
+
+Pinned tabs are listed at the top. Folding in the menu is for the menu only: the sidebar stays as it was.
+There is no vim key to open it: Firefox lets only a click or an extension shortcut open a drop-down or the sidebar, not a key pressed
+on a web page. (`src/switcher/`: `menu-view.js` draws it in both places; keys and rows in `lib/switcher.js`; `modules/switcher.js`.)
 
 ### Where new tabs go
 

@@ -3,6 +3,7 @@ import { patternKey, rulePanels, ruleFolders } from "../lib/rules.js";
 import * as T from "../lib/tree.js";
 import { mountEngines } from "./engines-ui.js";
 import { mountViews } from "./views.js";
+import { mountShortcuts } from "./shortcuts-ui.js";
 
 let state = null;
 let containers = [];
@@ -542,6 +543,7 @@ function render({ force = false } = {}) {
 async function main() {
   renderStrip();
   mountEngines($("engines-body"));
+  mountShortcuts($("shortcuts-body")).catch((err) => { $("shortcuts-body").textContent = err.message; });
   // The diagnostics are not part of the state, so they are read again whenever that view is opened.
   mountViews({ onShow: (id) => { if (id === "diagnostics" && state) renderDiagnostics(); } });
   await loadContainers();

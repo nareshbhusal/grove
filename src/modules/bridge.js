@@ -93,6 +93,16 @@ export default {
       }
     }
 
+    // The pages of one kind (its sidebar, say) in one window.
+    const surfaces = (windowId, surface) => [...ports].filter(([, s]) => s.windowId === windowId && s.surface === surface);
+    function post(windowId, surface, message) {
+      let sent = false;
+      for (const [p] of surfaces(windowId, surface)) {
+        try { p.postMessage(message); sent = true; } catch { ports.delete(p); }
+      }
+      return sent;
+    }
+
     for (const ev of [
       "tree:changed", "panel:changed", "panel:deleted", "window:viewChanged",
       "tab:activated", "settings:changed", "store:changed", "containers:changed",
@@ -104,7 +114,10 @@ export default {
       if (port.name !== "grove-ui") return;
       const scope = { private: false };
       ports.set(port, scope);
-      port.onDisconnect.addListener(() => ports.delete(port));
+      port.onDisconnect.addListener(() => {
+        ports.delete(port);
+        if (scope.windowId != null) bus.emit("ui:disconnected", { windowId: scope.windowId, surface: scope.surface });
+      });
       const send = () =>
         buildState(scope)
           .then((state) => port.postMessage({ type: "state", state }))
@@ -116,8 +129,10 @@ export default {
           const win = await api.windows.get(msg.windowId).then((w) => w, () => null);
           scope.private = !!win?.incognito;
           if (win) scope.windowId = msg.windowId;
+          scope.surface = typeof msg.surface === "string" ? msg.surface : null;
         }
         await send();
+        if (scope.windowId != null) bus.emit("ui:connected", { windowId: scope.windowId, surface: scope.surface });
         // A sidebar that was opened in order to search: it opens the search as soon as it can.
         if (scope.windowId != null && (wantsSearch.get(scope.windowId) ?? 0) > Date.now()) {
           wantsSearch.delete(scope.windowId);
@@ -152,7 +167,7 @@ export default {
 
     // The "/" key: open the search field in this window's sidebar, opening the sidebar first if it is closed.
     commands.register("ui:search", async ({ windowId }) => {
-      const here = [...ports].filter(([, s]) => s.windowId === windowId);
+      const here = [...ports].filter(([, s]) => s.windowId === windowId && s.surface !== "popup");
       if (here.length) {
         for (const [p] of here) p.postMessage({ type: "search" });
         // Already open: asking Firefox to "open" it again is how an extension moves the keyboard focus into it
@@ -186,7 +201,7 @@ export default {
     api.commands?.onCommand.addListener(onCommand);
 
     return {
-      exports: { push, buildState, notify },
+      exports: { push, buildState, notify, post, hasSurface: (windowId, surface) => surfaces(windowId, surface).length > 0 },
       teardown() {
         api.runtime.onConnect.removeListener(onConnect);
         api.runtime.onMessage.removeListener(onMessage);

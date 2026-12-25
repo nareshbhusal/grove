@@ -1,0 +1,99 @@
+/* The tree menu, in the toolbar drop-down (body.popup) and over the sidebar (#treemenu). Everything is scoped
+   to .treemenu so it cannot disturb the page it is put in. Same colours as the sidebar.
+   Firefox sizes the drop-down to its page (at most 800 x 600). */
+body.popup, .treemenu {
+  --bg: #fbfbfa;
+  --bg-2: #f1f0ee;
+  --bg-hover: #e8e7e4;
+  --fg: #1c1b19;
+  --fg-dim: #77746d;
+  --line: #dcdad5;
+  --accent: #3b6df0;
+  --accent-soft: #3b6df01f;
+  color-scheme: light dark;
+}
+@media (prefers-color-scheme: dark) {
+  body.popup, .treemenu {
+    --bg: #1e1d1b;
+    --bg-2: #282725;
+    --bg-hover: #33322f;
+    --fg: #ecebe7;
+    --fg-dim: #9a978f;
+    --line: #3a3936;
+    --accent: #7ba0ff;
+    --accent-soft: #7ba0ff26;
+  }
+}
+
+html:has(body.popup), body.popup { margin: 0; }
+body.popup { width: 460px; overflow: hidden; background: var(--bg); }
+
+.treemenu {
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--fg);
+  font: 12.5px/1.3 system-ui, -apple-system, "Segoe UI", sans-serif;
+  user-select: none;
+}
+.treemenu[hidden], .treemenu [hidden] { display: none !important; }
+.treemenu * { box-sizing: border-box; }
+.treemenu svg.icon { display: block; flex: none; }
+/* over the sidebar */
+#treemenu { position: fixed; inset: 0; z-index: 60; }
+#treemenu .tm-list { flex: 1; min-height: 0 !important; max-height: none; }
+
+.treemenu .tm-panels { display: flex; flex-wrap: wrap; gap: 2px; padding: 6px 8px; border-bottom: 1px solid var(--line); }
+.treemenu .tm-panels button {
+  display: flex; align-items: center; gap: 6px;
+  padding: 4px 9px; border: 0; border-radius: 6px;
+  background: transparent; color: var(--fg-dim); font: inherit; cursor: pointer;
+}
+.treemenu .tm-panels button:hover { background: var(--bg-hover); }
+.treemenu .tm-panels button[aria-selected="true"] { background: var(--bg-2); color: var(--fg); font-weight: 600; }
+.treemenu .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--panel-color, var(--fg-dim)); }
+
+.treemenu .tm-where { padding: 5px 12px 0; color: var(--fg-dim); font-size: 11.5px; }
+.treemenu .tm-filter {
+  margin: 6px 8px 0; padding: 5px 9px;
+  border: 1px solid var(--line); border-radius: 6px;
+  background: var(--bg-2); color: var(--fg); font: inherit; outline: none;
+}
+.treemenu .tm-filter:focus { border-color: var(--accent); }
+
+.treemenu .tm-list { max-height: 440px; overflow-y: auto; padding: 4px 6px; outline: none; }
+.treemenu .head { padding: 4px 6px 2px; color: var(--fg-dim); font-size: 10.5px; text-transform: uppercase; letter-spacing: 0.05em; }
+.treemenu .rule { height: 1px; margin: 4px 6px; background: var(--line); }
+.treemenu .empty { color: var(--fg-dim); text-align: center; padding: 26px 12px; }
+
+.treemenu .row { display: flex; align-items: center; gap: 6px; height: 26px; padding-right: 6px; border-radius: 5px; cursor: default; }
+.treemenu .row:hover { background: var(--bg-hover); }
+.treemenu .row.active { box-shadow: none; }
+.treemenu .row.active .title { font-weight: 600; color: var(--accent); }
+.treemenu .row.cursor { background: var(--accent-soft); outline: 1px solid var(--accent); outline-offset: -1px; }
+.treemenu .row.unloaded .favicon { opacity: 0.45; filter: grayscale(1); }
+.treemenu .row.unloaded .title, .treemenu .row.ghost .title { color: var(--fg-dim); }
+.treemenu .row.ghost .title { font-style: italic; }
+.treemenu .row.is-folder .title { font-weight: 600; }
+.treemenu .row.is-folder .folder-icon { color: var(--accent); }
+.treemenu .twisty { flex: none; width: 12px; height: 16px; display: grid; place-items: center; color: var(--fg-dim); }
+.treemenu .twisty svg { width: 8px; height: 8px; }
+.treemenu .twisty.open svg { transform: rotate(90deg); }
+.treemenu .favicon { flex: none; width: 14px; height: 14px; border-radius: 3px; object-fit: contain; }
+.treemenu .favicon.sys, .treemenu .folder-icon { color: var(--fg-dim); }
+.treemenu .favicon.tile { display: grid; place-items: center; color: #fff; font-size: 9px; font-weight: 700; line-height: 1; }
+.treemenu .favicon.tile.blank { background: var(--line); }
+.treemenu .title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.treemenu .where { flex: 0 1 auto; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: var(--fg-dim); }
+.treemenu mark { background: color-mix(in srgb, var(--accent) 30%, transparent); color: inherit; border-radius: 2px; }
+.treemenu .sound { flex: none; color: var(--fg-dim); }
+.treemenu .box { flex: none; width: 3px; height: 14px; border-radius: 2px; }
+.treemenu kbd {
+  flex: none; min-width: 16px; padding: 0 3px; text-align: center;
+  border: 1px solid var(--line); border-radius: 4px; background: var(--bg-2); color: var(--fg-dim);
+  font: 10.5px/14px ui-monospace, monospace;
+}
+.treemenu kbd.none { visibility: hidden; }
+
+.treemenu .tm-note { padding: 6px 12px; background: var(--accent-soft); font-size: 11.5px; }
+.treemenu .tm-hint { padding: 5px 12px 7px; border-top: 1px solid var(--line); color: var(--fg-dim); font-size: 11px; }

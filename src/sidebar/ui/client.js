@@ -2,14 +2,15 @@
 
 // `windowId` lets the background tell a private window's sidebar from the others.
 // `onSearch` is called when the "/" key was pressed on a page and the search should open here.
-export function connect(onState, { windowId = null, onSearch = () => {}, onBookmarks = () => {} } = {}) {
+// `surface` says what this page is ("sidebar", "popup"); `onOther` gets the messages this file does not handle.
+export function connect(onState, { windowId = null, surface = null, onSearch = () => {}, onBookmarks = () => {}, onOther = () => {} } = {}) {
   let port = null;
   let state = null;
   let closed = false;
 
   function open() {
     port = browser.runtime.connect({ name: "grove-ui" });
-    if (windowId != null) port.postMessage({ type: "hello", windowId });
+    if (windowId != null) port.postMessage({ type: "hello", windowId, surface });
     port.onMessage.addListener((msg) => {
       if (msg?.type === "state") {
         state = msg.state;
@@ -17,6 +18,7 @@ export function connect(onState, { windowId = null, onSearch = () => {}, onBookm
       } else if (msg?.type === "search") onSearch();
       else if (msg?.type === "bookmarks") onBookmarks();
       else if (msg?.type === "toast") toast(msg.text);
+      else onOther(msg);
     });
     port.onDisconnect.addListener(() => {
       // Background restarted (extension update / crash): reconnect.

@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Grove",
-  "version": "0.24.2",
+  "version": "0.27.0",
   "description": "Tree-style tabs, switchable panels, per-domain containers and tab folders. Modular and extensible.",
   "icons": {
     "48": "icons/icon.svg",
@@ -46,6 +46,12 @@
     "default_icon": "icons/icon.svg",
     "open_at_install": true
   },
+  "browser_action": {
+    "default_title": "Grove: jump to a tab",
+    "default_popup": "src/switcher/switcher.html",
+    "default_icon": "icons/icon.svg",
+    "default_area": "navbar"
+  },
   "options_ui": {
     "page": "src/options/options.html",
     "open_in_tab": true
@@ -53,13 +59,19 @@
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": ["src/content/overlay.js", "src/content/hints.js", "src/content/find.js", "src/content/keys.js"],
+      "js": ["src/content/menukeys.js", "src/content/overlay.js", "src/content/hints.js", "src/content/find.js", "src/content/keys.js"],
       "css": ["src/content/find.css"],
       "run_at": "document_start",
       "all_frames": true
     }
   ],
   "commands": {
+    "tree-menu": {
+      "suggested_key": {
+        "default": "Alt+Shift+Space"
+      },
+      "description": "Tree menu: look around the tree and jump to a tab"
+    },
     "panel-next": {
       "suggested_key": {
         "default": "Alt+Shift+Period"
@@ -79,6 +91,7 @@
       "description": "Move the current tab out one level (from child to sibling of its parent)"
     },
     "_execute_sidebar_action": {
+      "description": "Show or hide the Grove sidebar",
       "suggested_key": {
         "default": "Alt+Shift+G"
       }

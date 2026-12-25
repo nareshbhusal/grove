@@ -14,6 +14,7 @@ import { askText } from "./ui/dialog.js";
 import { icon } from "./ui/icons.js";
 import { createHover } from "./ui/hover.js";
 import { createBookmarksView } from "./ui/bookmarks-view.js";
+import { createTreeMenuHost } from "./ui/tree-menu-host.js";
 
 let windowId = null;
 let incognito = false;
@@ -56,6 +57,10 @@ const tree = createTreeView({
 
 // The picture and text that appear when you rest on a tab (settings → hover).
 const hover = createHover({ root: $("tree"), card: $("preview"), getState, getWindowId });
+
+// The tree menu, over the sidebar (the shortcut, with "in the sidebar" chosen in settings). Made before anything
+// else listens for keys, so that while it is up the keys are its own.
+const treeMenu = createTreeMenuHost({ root: $("treemenu"), getState, getWindowId });
 
 // Collapsed until asked for. The list filters itself; the bar only holds the field.
 const search = createSearchBar({
@@ -196,6 +201,7 @@ function renderAll() {
   pmarks.setFolder(panel && !panel.private && panel.showBookmarks && panel.bookmarksFolder ? panel.bookmarksFolder : null, panel?.bookmarksFolded ?? null);
   pmarks.redraw();
   folderContainers.refresh();
+  treeMenu.update();
 }
 
 async function main() {
@@ -218,6 +224,8 @@ async function main() {
     renderAll();
   }, {
     windowId,
+    surface: "sidebar",
+    onOther: (msg) => treeMenu.message(msg),
     // "/" pressed on a page: take the keyboard over to the search field.
     onSearch: () => {
       window.focus();

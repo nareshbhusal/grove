@@ -115,7 +115,10 @@ export function createFakeBrowser({ storageData = {} } = {}) {
       },
       async goBack(id) { if (!tabs.has(id)) throw new Error(`Invalid tab ID: ${id}`); sim.history.push(["back", id]); },
       async goForward(id) { if (!tabs.has(id)) throw new Error(`Invalid tab ID: ${id}`); sim.history.push(["forward", id]); },
-      async sendMessage(id, msg) { sim.pageMessages.push([id, msg]); },
+      async sendMessage(id, msg) {
+        if (sim.noScripts.has(id)) throw new Error("Could not establish connection. Receiving end does not exist.");
+        sim.pageMessages.push([id, msg]);
+      },
       async get(id) {
         const t = tabs.get(id);
         if (!t) throw new Error(`Invalid tab ID: ${id}`);
@@ -177,6 +180,13 @@ export function createFakeBrowser({ storageData = {} } = {}) {
           }
           await E.tabActivated.dispatch({ tabId: id, windowId: t.windowId, previousTabId: prev?.id });
         }
+        if (props.pinned !== undefined && !!props.pinned !== t.pinned) {
+          t.pinned = !!props.pinned;
+          const others = inWin(t.windowId).filter((x) => x !== t);
+          others.splice(others.filter((x) => x.pinned).length, 0, t); // Firefox keeps pinned tabs first
+          others.forEach((x, i) => (x.index = i));
+          await E.tabUpdated.dispatch(id, { pinned: t.pinned }, clone(t));
+        }
         if (props.muted !== undefined) {
           t.mutedInfo = { muted: !!props.muted, reason: "extension" };
           await E.tabUpdated.dispatch(id, { mutedInfo: t.mutedInfo }, clone(t));
@@ -205,7 +215,9 @@ export function createFakeBrowser({ storageData = {} } = {}) {
         const t = tabs.get(id);
         const from = t.windowId;
         if (windowId != null) t.windowId = windowId;
-        t.index = index === -1 ? inWin(t.windowId).length : index;
+        const others = inWin(t.windowId).filter((x) => x !== t);
+        others.splice(index === -1 ? others.length : index, 0, t);
+        others.forEach((x, i) => (x.index = i));
         reindex(from);
         reindex(t.windowId);
         if (from !== t.windowId) await E.tabAttached.dispatch(id, { newWindowId: t.windowId });
@@ -396,6 +408,9 @@ export function createFakeBrowser({ storageData = {} } = {}) {
     },
 
     commands: { onCommand: E.command },
+
+    // Like sidebarAction.open, only allowed while a click or key press is being handled.
+    browserAction: { async openPopup() { sim.popupOpens++; } },
   };
 
   // ---- test helpers (not part of the real API) ---------------------------
@@ -427,6 +442,8 @@ export function createFakeBrowser({ storageData = {} } = {}) {
     sidebarRefuses: false,
     onSidebarOpen: null,
     pageMessages: [], // tabs.sendMessage calls
+    noScripts: new Set(), // tab ids whose page runs no content scripts
+    popupOpens: 0,
     // A message from a content script in a tab, the way the background receives it.
     async fromPage(tabId, msg) {
       const rs = await E.message.dispatch(msg, { tab: clone(tabs.get(tabId)) });
@@ -540,7 +557,7 @@ export function createFakeBrowser({ storageData = {} } = {}) {
     byUrl(url) { return [...tabs.values()].filter((t) => t.url === url).map(clone); },
 
     // Open a port like the sidebar does and collect pushed states.
-    connectUi({ windowId = null } = {}) {
+    connectUi({ windowId = null, surface = null } = {}) {
       const received = [];
       const msgListeners = new Set();
       const discListeners = new Set();
@@ -551,7 +568,7 @@ export function createFakeBrowser({ storageData = {} } = {}) {
         onDisconnect: { addListener: (f) => discListeners.add(f) },
       };
       E.connect.fire(uiPort);
-      if (windowId != null) msgListeners.forEach((f) => f({ type: "hello", windowId }));
+      if (windowId != null) msgListeners.forEach((f) => f({ type: "hello", windowId, surface }));
       return { received, last: () => received.filter((m) => m.type === "state").at(-1)?.state, disconnect: () => discListeners.forEach((f) => f()) };
     },
   };

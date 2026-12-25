@@ -22,5 +22,7 @@ import hover from "./hover.js";
 import engines from "./engines.js";
 import session from "./session.js";
 import newtab from "./newtab.js";
+import tabstrip from "./tabstrip.js";
+import switcher from "./switcher.js";
 
-export default [settings, diagnostics, favicons, tree, windows, tabs, panels, folders, notes, containers, bookmarks, io, backup, bridge, menu, vim, hover, engines, session, newtab];
+export default [settings, diagnostics, favicons, tree, windows, tabs, panels, folders, notes, containers, bookmarks, io, backup, bridge, menu, vim, hover, engines, session, newtab, tabstrip, switcher];
