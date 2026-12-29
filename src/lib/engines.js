@@ -50,11 +50,13 @@ export function buildUrl(engine, query) {
 
 // "wk pandas" -> { engine, query: "pandas" } when "wk" is an engine's keyword; null when it is not.
 // A keyword alone ("wk") means the engine's own home: query "".
-export function matchKeyword(engines, text) {
+// `loose`: an "@" in front of either one does not count ("wk" finds "@wk"). For where it is clear an engine is meant.
+export function matchKeyword(engines, text, { loose = false } = {}) {
   const m = String(text ?? "").trim().match(/^(\S+)(?:\s+([\s\S]*))?$/);
   if (!m) return null;
   const word = m[1].toLowerCase();
-  const engine = engines.find((e) => e.keyword && e.keyword === word);
+  const engine = engines.find((e) => e.keyword && e.keyword === word)
+    ?? (loose ? engines.find((e) => e.keyword && stripAtSign(e.keyword) === stripAtSign(word)) : undefined);
   return engine ? { engine, query: (m[2] ?? "").trim() } : null;
 }
 

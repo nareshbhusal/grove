@@ -60,7 +60,8 @@ const titleOf = (n) => n.customTitle || n.title || n.url || "Untitled";
 // Tabs and folders of the tree -> a plan. A tab with tabs under it becomes a folder (its own page first, then
 // what is under it), a folder stays a folder, a note has no address and is left out.
 // Returns { plan, skipped: { notes, pages } } (pages: tabs with nothing worth saving, such as a new tab).
-export function planFromTree(all, ids) {
+// `alone`: just the rows named, without what is under them.
+export function planFromTree(all, ids, { alone = false } = {}) {
   const picked = new Set(ids.filter((i) => all[i]));
   const top = [...picked].filter((id) => {
     for (let p = all[id].parentId; p; p = all[p]?.parentId) if (picked.has(p)) return false;
@@ -80,7 +81,7 @@ export function planFromTree(all, ids) {
   const skipped = { notes: 0, pages: 0 };
   const build = (n) => {
     if (n.type === "note") { skipped.notes++; return []; }
-    const kids = childrenOf(all, n.id).flatMap(build);
+    const kids = alone ? [] : childrenOf(all, n.id).flatMap(build);
     if (n.type === "folder") return [{ type: "folder", title: n.name || "Folder", children: kids }];
     const own = saveable(n.url) ? [{ type: "bookmark", title: titleOf(n), url: n.url }] : (skipped.pages++, []);
     return kids.length ? [{ type: "folder", title: titleOf(n), children: [...own, ...kids] }] : own;

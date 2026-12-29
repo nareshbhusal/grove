@@ -15,13 +15,24 @@ import { icon } from "./ui/icons.js";
 import { createHover } from "./ui/hover.js";
 import { createBookmarksView } from "./ui/bookmarks-view.js";
 import { createTreeMenuHost } from "./ui/tree-menu-host.js";
+import { followTheme } from "./ui/theme.js";
 
 let windowId = null;
 let incognito = false;
 let state = null;
 
 const $ = (id) => document.getElementById(id);
-const getState = () => state;
+let theme = null; // the Firefox theme's colours, once the window is known
+// While the keyboard cursor looks at another panel or folder (gt, gs), the sidebar is drawn as if the window were
+// there; nothing has switched.
+let looking = null; // { panelId, folderId }
+const getState = () => (looking && state
+  ? { ...state, views: { ...state.views, [windowId]: looking }, activePanels: { ...state.activePanels, [windowId]: looking.panelId } }
+  : state);
+function look(view) {
+  looking = view;
+  renderAll();
+}
 const getWindowId = () => windowId;
 
 const menu = createContextMenu({
@@ -60,7 +71,7 @@ const hover = createHover({ root: $("tree"), card: $("preview"), getState, getWi
 
 // The tree menu, over the sidebar (the shortcut, with "in the sidebar" chosen in settings). Made before anything
 // else listens for keys, so that while it is up the keys are its own.
-const treeMenu = createTreeMenuHost({ root: $("treemenu"), getState, getWindowId });
+const treeMenu = createTreeMenuHost({ root: $("treemenu"), bar: $("kbbar"), getState, getWindowId, look, tree, menu, search: () => search, marks: () => marks, pmarks: () => pmarks });
 
 // Collapsed until asked for. The list filters itself; the bar only holds the field.
 const search = createSearchBar({
@@ -128,7 +139,7 @@ const crumbs = createBreadcrumb({
   getDraggingIds: () => tree.getDraggingIds(),
 });
 
-const view = () => viewOf(state, windowId);
+const view = () => viewOf(getState(), windowId);
 const newTabMenu = createNewTabMenu({ showMenu: (e, items) => menu.show(e, items), getWindowId: () => windowId, getPanelId: () => view().panelId });
 
 function toolButton(name, title, onclick, cls = "") {
@@ -186,6 +197,7 @@ function renderAll() {
   if (!state) return;
   bar.render();
   crumbs.render();
+  if (looking && !state.panels.some((p) => p.id === looking.panelId)) looking = null;
   const v = view();
   // Rebuilt when you move to another panel or folder, so the tooltips name the right place.
   const key = `${v.panelId}:${v.folderId ?? ""}:${v.folderId ? state.nodes[v.folderId]?.name : state.panels.find((p) => p.id === v.panelId)?.name}`;
@@ -202,6 +214,8 @@ function renderAll() {
   pmarks.redraw();
   folderContainers.refresh();
   treeMenu.update();
+  if (getWindowId() != null) theme ??= followTheme({ windowId: getWindowId() });
+  theme?.(getState()?.settings?.appearance?.followTheme !== false);
 }
 
 async function main() {

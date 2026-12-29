@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Grove",
-  "version": "0.27.0",
+  "version": "0.33.0",
   "description": "Tree-style tabs, switchable panels, per-domain containers and tab folders. Modular and extensible.",
   "icons": {
     "48": "icons/icon.svg",
@@ -59,7 +59,8 @@
   "content_scripts": [
     {
       "matches": ["<all_urls>"],
-      "js": ["src/content/menukeys.js", "src/content/overlay.js", "src/content/hints.js", "src/content/find.js", "src/content/keys.js"],
+      "js": ["src/content/menukeys.js",
+        "src/content/shield.js", "src/content/overlay.js", "src/content/hints.js", "src/content/find.js", "src/content/keys.js"],
       "css": ["src/content/find.css"],
       "run_at": "document_start",
       "all_frames": true
@@ -89,6 +90,36 @@
         "default": "Alt+Shift+Left"
       },
       "description": "Move the current tab out one level (from child to sibling of its parent)"
+    },
+    "search-box": {
+      "suggested_key": {
+        "default": "Alt+O"
+      },
+      "description": "Search the web (in a new tab)"
+    },
+    "walk-up": {
+      "suggested_key": {
+        "default": "Alt+Up"
+      },
+      "description": "Go to the tab above (as the sidebar lists them)"
+    },
+    "walk-down": {
+      "suggested_key": {
+        "default": "Alt+Down"
+      },
+      "description": "Go to the tab below (as the sidebar lists them)"
+    },
+    "walk-up-jk": {
+      "suggested_key": {
+        "default": "Alt+K"
+      },
+      "description": "Go to the tab above (second pair)"
+    },
+    "walk-down-jk": {
+      "suggested_key": {
+        "default": "Alt+J"
+      },
+      "description": "Go to the tab below (second pair)"
     },
     "_execute_sidebar_action": {
       "description": "Show or hide the Grove sidebar",

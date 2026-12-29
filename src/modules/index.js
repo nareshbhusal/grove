@@ -24,5 +24,9 @@ import session from "./session.js";
 import newtab from "./newtab.js";
 import tabstrip from "./tabstrip.js";
 import switcher from "./switcher.js";
+import walk from "./walk.js";
+import shortcuts from "./shortcuts.js";
+import quicksearch from "./quicksearch.js";
+import appearance from "./appearance.js";
 
-export default [settings, diagnostics, favicons, tree, windows, tabs, panels, folders, notes, containers, bookmarks, io, backup, bridge, menu, vim, hover, engines, session, newtab, tabstrip, switcher];
+export default [settings, diagnostics, favicons, tree, windows, tabs, panels, folders, notes, containers, bookmarks, io, backup, bridge, menu, vim, hover, engines, session, newtab, tabstrip, switcher, walk, shortcuts, appearance, quicksearch];

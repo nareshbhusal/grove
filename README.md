@@ -44,6 +44,13 @@ put this in `<profile folder>/chrome/userChrome.css` (the settings page walks th
 
 Pinned tabs are not listed by Grove yet, so with the strip hidden they are out of sight.
 
+### Local files
+
+Firefox 153 and later keep extensions off `file://` pages until you allow it: `about:addons` → Grove → Permissions → **Access local files
+on your computer**, then reload the file. Without it, Grove's page features (vim keys, link hints, find, the sidebar menu's page keys)
+do nothing on local files. Web pages, the sidebar and the shortcuts need nothing. Grove cannot ask for this itself; Settings says when it
+is off.
+
 ## What it does
 
 | Feature | Where |
@@ -67,7 +74,7 @@ Pinned tabs are not listed by Grove yet, so with the strip hidden they are out o
 | Export JSON / Markdown / bookmarks HTML; import JSON (merge or replace); notes included | `modules/io.js` |
 | Settings page generated from module-declared schemas, plus a diagnostics log you can switch off | `modules/settings.js`, `modules/diagnostics.js`, `options/` |
 
-Shortcuts: `Alt+Shift+Period` / `Alt+Shift+Comma` next/previous panel. All shortcuts can be changed in Settings → Shortcuts.
+Shortcuts: `Alt+Shift+Period` / `Alt+Shift+Comma` next/previous panel, `Alt+O` [search the web](#search-the-web-without-opening-a-tab-first). All shortcuts can be changed in Settings → Shortcuts.
 Everything is also reachable from the background console: `__grove.ctx.commands.list()`.
 
 ### Alt+number counts the rows you see
@@ -96,36 +103,119 @@ To leave Firefox's order alone, turn off "Keep Firefox's tab order the same as t
 
 ### The tree menu: look around without switching
 
-`Alt+Shift+Space` shows the tree of the window you are in, with the keyboard on the tab you are on. Nothing switches until you
-choose. Where it opens is your choice (Settings → switcher): **a drop-down from the toolbar** (the default; the Grove toolbar button
-always opens this one) or **in the sidebar**, over the tab list (the same shortcut again closes it; a closed sidebar is opened).
+`Alt+Shift+Space` puts the keyboard on the tree, on the tab you are on. Nothing switches until you choose. Settings → switcher says
+what opens:
 
-Change the shortcut in Settings → Shortcuts: press the new combination, or type its name. `Alt+Space` is allowed, but Ubuntu and
-Windows use it for the window menu, so it never reaches Firefox until you free it there (Ubuntu:
+- **a drop-down from the toolbar** (the default; the Grove toolbar button always opens this one);
+- **selector mode: a keyboard cursor on the sidebar as it is**, with the panel's bookmarks above the tabs (or the bookmark view, if that
+  is open);
+- **a compact tree over the sidebar**, with the drop-down's keys.
+
+The same shortcut again closes it. Change the shortcut in Settings → Shortcuts: press the new combination, or type its name. `Alt+Space`
+is allowed, but Ubuntu and Windows use it for the window menu, so it never reaches Firefox until you free it there (Ubuntu:
 `gsettings set org.gnome.desktop.wm.keybindings activate-window-menu "[]"`).
 
 In the sidebar the menu needs keys, and Firefox does not reliably move the keyboard into a sidebar from a shortcut
 ([bug 1502713](https://bugzilla.mozilla.org/show_bug.cgi?id=1502713)). So while the menu is up, the web page you are on passes its keys
 to it and sees none of them (`content/menukeys.js`); clicking the page, switching tabs or a minute without a key ends that. On pages
-extensions cannot run on (`about:…`, add-on pages, addons.mozilla.org) the drop-down opens instead. A few pages, such as the PDF viewer,
-cannot pass keys on either: the menu says so, and a click on it lets you use it.
+extensions cannot run on (`about:…` such as Firefox's settings and add-on pages, other add-ons' pages, addons.mozilla.org) nothing can
+pass keys on and nothing else moves the keyboard into the sidebar, so **the drop-down opens there instead**, and says why. (If the sidebar
+already has the keyboard, it is used.) A few pages, such as the PDF viewer, cannot pass keys on either: the menu says so, and a click on
+it lets you use it. A few combinations are Firefox's own and no add-on can take them from a page, `Ctrl+N` (new window) among them.
+
+#### Selector mode
 
 | Keys | Does |
 | --- | --- |
-| `j` `k`, arrows, `Ctrl+N` `Ctrl+P` | move |
-| `gg` `G`, `Home` `End`; `d` `u`, `PageDown` `PageUp` | ends; ten rows |
-| `l` `h`, right, left | unfold / into the first child; fold / to the parent |
-| `Enter`, `o`, click | open the tab, or go into the folder |
-| `/` | filter every panel by title and address (the words and quotes of the sidebar's search); `Esc`, or `Backspace` on an empty box, goes back |
-| `gt`, `gs` or `gT`; `Tab` `Shift+Tab`, `]` `[` | the next, previous panel's tree |
-| `Backspace` | inside a folder: show what is around it |
-| `x`, `Delete` | close the highlighted tab (`Ctrl+Shift+T` brings it back) |
-| `1`…`9` | open what `Alt+` that number would (the numbers are shown on the rows) |
+| `j` `k`, arrows, `Ctrl+J` `Ctrl+K` | move |
+| `gg` `G`, `Home` `End`; `d` `u`, `Ctrl+D` `Ctrl+U`, `PageDown` `PageUp` | ends; ten rows |
+| `{` `}` | the previous, next branch or folder |
+| `l` `h`, right, left; `Tab`, `Shift+Tab` | unfold, fold; `Shift+Tab` every level |
+| `za` `zo` `zc`, `zA` `zO` `zC`; `zM` `zR`; `zz` | fold as in vim (capitals: every level); fold all, unfold all; centre |
+| `L`, `H` | look into the folder under the cursor; look back out |
+| `gt`, `gs` or `gT`; `]` `[` | look at the next, previous panel |
+| `Enter`, `Space`, `o` | open the tab or bookmark, or go into the folder |
+| `Shift+↑` `Shift+↓`, `J` `K` | select |
+| `V`; `v` | select by moving, as vim's visual mode; add or remove this one row |
+| `a`, the Menu key, `Shift+F10` | the right-click menu, for the row or the selection |
+| `x`, `Delete` | close the tab, or the selected tabs (never a bookmark, folder or note) |
+| `/`, then `n` `N`; `Ctrl+S` `Ctrl+R` | go to text in a title or address, then the next, previous match |
+| `f` | filter the list (the sidebar's search) |
+| `s` | [search the web](#search-the-web-without-opening-a-tab-first), in a new tab |
+| `1`…`9` | open what `Alt+` that number would (the numbers are not shown here) |
+| `?` | show or hide the key hints under the list |
+| `Esc` | one step back: the search, the selection, the looking around, then out |
+| `q` | out |
+
+`/` behaves as in vim: it moves as you type, lights the matches, `Enter` keeps them, `Esc` (or `Ctrl+G`) puts you back where you were.
+While typing, `↑` `↓` (or `Ctrl+P` `Ctrl+N`) go through your earlier searches, as in vim: only those that start with what you have
+typed. `Enter` on an empty line repeats the last one. They are kept across restarts, except from private windows. Folded branches are
+searched and opened to show a match; bookmarks inside a folded bookmark folder are not searched. `m` and `'` are left free for marks.
+
+**In the right-click menu**, `j` `k` move, `g` `G` go to the ends, `Enter` `Space` `l` `o` choose, and `q` `h` `a` `Esc` close it.
+**`/` narrows it**, as with `M-x` in Emacs: the first item left is highlighted and `Enter` chooses it. Words can be typed in any order,
+and items where they begin a word win (`ren` is *Rename*, not *children*). While narrowing, move with the arrows or `Ctrl+J` `Ctrl+K`;
+`Esc`, `Ctrl+G` or `Backspace` on an empty line brings all the items back. Dialogs the menu opens (rename, new folder, save to) take what you type, `Enter` and `Esc`.
+
+(`sidebar/ui/sidebar-cursor.js`, with `cursor-find.js`, `cursor-popups.js` and `cursor-websearch.js`; the keys in `lib/cursor.js`.)
+
+#### The drop-down and the compact tree
+
+| Keys | Does |
+| --- | --- |
+| `j` `k`, arrows; `gg` `G`; `d` `u`; `{` `}` | move; ends; ten rows; branches |
+| `l` `h`, `Tab`, `Shift+Tab` | unfold, fold (in the menu only: the sidebar stays as it was) |
+| `Enter`, `Space`, `o`, click | open the tab, or go into the folder |
+| `/` | filter every panel by title and address; `Esc`, or `Backspace` on an empty box, goes back |
+| `gt`, `gs` or `gT`; `]` `[`; `Backspace` | next, previous panel; out of a folder |
+| `x`; `1`…`9`; `?` | close the tab; what `Alt+` that number would; hide or show the hints |
 | `Esc`, `q` | close the menu |
 
-Pinned tabs are listed at the top. Folding in the menu is for the menu only: the sidebar stays as it was.
-There is no vim key to open it: Firefox lets only a click or an extension shortcut open a drop-down or the sidebar, not a key pressed
-on a web page. (`src/switcher/`: `menu-view.js` draws it in both places; keys and rows in `lib/switcher.js`; `modules/switcher.js`.)
+Pinned tabs are listed at the top. There is no vim key to open the tree menu: Firefox lets only a click or an extension shortcut open a
+drop-down or the sidebar, not a key pressed on a web page. (`src/switcher/`: `menu-view.js`; keys and rows in `lib/switcher.js`.)
+
+### Alt+Up / Alt+Down: walk the tabs
+
+Up and down the tabs as the sidebar lists them (pinned ones first), round the ends. Folders, folded branches and, by default,
+tabs that are not loaded are passed over. Under Settings → walk:
+
+- **Which keys:** `Alt+↑` `Alt+↓`, `Alt+K` `Alt+J` (as in vim), or both (default).
+- **What they do:** go to that tab (default), or only highlight it. Highlighting opens the tree menu (drop-down or sidebar, whichever
+  you chose for it); `Enter` opens the tab, `Esc` leaves you where you were.
+- **Pass over tabs that are not loaded** (default on).
+- Or turn the keys off. The keys themselves are changeable in Settings → Shortcuts.
+
+While the tree menu is up they move in it.
+
+A web page is not shown the keys that are bound to Grove (`content/shield.js`, for all of Grove's shortcuts). Without that, a page
+that handles the arrow keys and does not look at `Alt` cancels `Alt+↑` `Alt+↓`, and Firefox never runs them.
+
+**If they seem to do nothing**, press them once and look under Settings → Diagnostics. A line there says what Grove did (for instance,
+that every other tab in sight is not loaded). No line means Firefox never passed the key on: another add-on, your desktop or the page
+is using the combination, so give it another one under Settings → Shortcuts. (`modules/walk.js`, `lib/walk.js`.)
+
+### Search the web without opening a tab first
+
+- **`Alt+O`**, from anywhere (web pages, settings and add-on pages alike): a search box drops down from the Grove button.
+- **`s` in selector mode**: the same, typed into a line under the list.
+
+Type what to look for and press `Enter`. The results open in a new tab, the next sibling of the tab you are on (an empty tab you are on
+is used instead). `Ctrl+Enter` searches in the tab you are on. An address opens as an address.
+
+With [your search engines](#search-engines), start with a keyword (`wk red panda`), or write it as in the address bar (`gs wk red panda`).
+`Tab` completes a keyword from its first letters, or from the engine's name. An `@` in a keyword can be left out after `gs` and when
+completing (`yout` `Tab` gives `@youtube`); without `gs` it has to be there, so that an ordinary search stays one. Without a keyword, the
+engine chosen for dropped text is used, else Firefox's. `↑` `↓` go through your earlier searches, as `/` does; `Esc` closes.
+
+Under Settings → quicksearch, the list of keywords and the line of key hints can each be turned off.
+
+Change the shortcut in Settings → Shortcuts. (`modules/quicksearch.js`, `src/search/`, `lib/websearch.js`, `lib/history.js`.)
+
+### Theme colours
+
+The sidebar and the tree menu take their colours from your Firefox theme (Settings → appearance). Hard-to-read combinations are
+adjusted. Firefox only tells extensions about themes that are add-ons (from addons.mozilla.org, or made with Firefox Color): with
+a built-in or system theme it may report nothing, and Grove stays light or dark as before. (`lib/theme.js`, `sidebar/ui/theme.js`.)
 
 ### Where new tabs go
 
@@ -275,7 +365,7 @@ with no second copy. Everything you do there is done to the real bookmarks, and 
 as it happens. Choose a place with the chips (Toolbar, Other; Mobile when it has something; Menu last, and only when it holds something: it is Firefox's built-in
 folder, which no extension can delete); searching looks in all of them, by the words in a title or address or in the names of the folders around it: searching a folder's name shows what is inside it ("cooking" lists the Cooking folder and everything in it, "cooking pasta" only the pasta things in it).
 
-- **Save**: right-click a tab, a tab with children, a folder or a selection → *Bookmark…*. A picker shows your real bookmark folders and you **choose where it goes**
+- **Save**: right-click a tab, a tab with children (*Bookmark tab* for just that page, or *Bookmark tab and children*), a folder or a selection → *Bookmark…*. A picker shows your real bookmark folders and you **choose where it goes**
   (it opens on the folder you used last; *New folder…* makes one inside the chosen one). Tick *Always save here, and stop asking* to make that folder the default:
   from then on the menu offers *Bookmark tab to “Inbox”* (straight there) and *Bookmark tab to…* (the picker). Settings → bookmarks turns asking back on.
   Grove makes no folder of its own; with no choice and no default it is Other Bookmarks. A tab with children, or a folder, becomes a bookmark *folder* of the same shape, so
@@ -374,7 +464,7 @@ Filling it: add engines by hand; **import Firefox's own file**: about:support �
 parameters; engines Firefox ships are left out unless you tick the box; engines that search by POST cannot be opened as a link and are listed as skipped; Firefox keeps keywords as `@wiki`, and a box, ticked by default, makes them `wiki` as Grove's are; untick it to keep the @); an **OpenSearch** `.xml`;
 or a Grove engines file. "What Firefox lists" shows Firefox's own names, keywords and icons (all an extension can see) and which of them Grove lacks, with a shortcut to add the address.
 
-Using it: in the **address bar** type `gs`, a space, the engine's keyword, a space and your search (`gs wk red panda`; suggestions list your engines; Enter opens it where the address
+Using it: press **`Alt+O`** ([above](#search-the-web-without-opening-a-tab-first)); or in the **address bar** type `gs`, a space, the engine's keyword, a space and your search (`gs wk red panda`; suggestions list your engines; Enter opens it where the address
 bar says: this tab or a new one). **Text dropped on the sidebar** searches with the engine chosen on that page (default: Firefox's engine), and with a keyword at the start of the text if
 Settings → engines says so. The **arrow beside “New tab”** in the sidebar (or a right-click on the button) lists your engines: pick one, type what to look for, and the search opens in a new tab in the panel you are in (`sidebar/ui/new-tab-menu.js`). Your keywords do not work as bare keywords in Firefox's address bar: only an add-on's own prefix can be used from here.
 
@@ -405,6 +495,7 @@ src/core/       kernel (module loader), events, hooks, commands, store
 src/lib/        pure logic with no browser APIs (tree.js, rules.js)
 src/modules/    one file per feature; index.js is the list that gets loaded
 src/sidebar/    UI (talks to background only through the bridge)
+src/search/     the search box that drops down from the toolbar button
 src/options/    settings, rules, export/import page (one section at a time, chosen by the nav and kept in the address, `views.js`; engines-ui.js: the search engines section, self-contained)
 ```
 
@@ -484,6 +575,9 @@ leave the extension off). *Also save a timestamped copy* adds a dated file every
 and deletes the oldest beyond "keep". Each skips the write when nothing changed. Firefox only lets an extension save inside its Downloads
 folder, so the setting is a folder name there (`Grove`, `Backups/Grove`). To land the
 files somewhere else, point Firefox's download folder at it. Import is always manual.
+
+A full export holds your tabs, panels, rules, search engines, bookmarks, every Grove setting, and any keyboard shortcut you
+changed (Firefox stores those, so Grove reads them from it and sets them again on import).
 
 Automatic saves are kept out of Firefox's download list (setting *quiet*, on by default): each one is
 removed from the list as soon as it is done, and the file stays on disk. That keeps the toolbar's

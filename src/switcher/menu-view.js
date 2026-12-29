@@ -1,10 +1,12 @@
 // The tree menu as something you can put anywhere: the toolbar drop-down (switcher.js) and the sidebar both use it.
 // It draws what lib/switcher.js says and passes keys and clicks to it. Nothing switches until you choose a row.
 //
-//   createTreeMenu({ root, windowId, getState, onClose, note }) -> { open, close, isOpen, update, key, say }
+//   createTreeMenu({ root, windowId, getState, onClose }) -> { open, close, isOpen, update, key, step, say }
 //
 //   key(key, mods, typed)  a key press. typed: the box types it itself (a real key in this page); otherwise it was
 //                          passed on from a web page, and the filter text is built here. -> true if the menu took it
+//   step(dir, from)        the walk keys (Alt+Up / Down). from: "command" (the shortcut) or "key" (pressed in this page);
+//                          Firefox may report one press both ways, and it must count once
 
 import { h, run, cmd, toast } from "../sidebar/ui/client.js";
 import { favicon } from "../sidebar/ui/favicon.js";
@@ -17,7 +19,7 @@ const COLORS = {
   orange: "#ff9f00", red: "#ff613d", pink: "#ff4bda", purple: "#af51f5", toolbar: "#808080",
 };
 
-const HINT = "j k move · h l fold · gt gs panel · Enter open · / filter · x close · Esc";
+const HINT = "j k move · Tab fold · { } branch · gt gs panel · Space open · / filter · x close · Esc · ? hide this";
 const FILTER_HINT = "↑ ↓ move · Enter open · Esc or Backspace on empty: back";
 
 export function createTreeMenu({ root, windowId, getState, onClose }) {
@@ -37,7 +39,8 @@ export function createTreeMenu({ root, windowId, getState, onClose }) {
   let view = null;
   let ui = null;
   let turn = 0;
-  let early = []; // keys that arrived before the rows did
+  let early = []; // keys and steps that arrived before the rows did
+  let stepped = { from: null, dir: 0, at: 0 };
 
   async function read() {
     const mine = ++turn;
@@ -61,7 +64,7 @@ export function createTreeMenu({ root, windowId, getState, onClose }) {
     draw();
     if (first) {
       focus();
-      for (const k of early.splice(0)) key(...k);
+      for (const redo of early.splice(0)) redo();
     }
   }
 
@@ -141,12 +144,17 @@ export function createTreeMenu({ root, windowId, getState, onClose }) {
     if (!list.style.minHeight && list.offsetHeight) list.style.minHeight = `${list.offsetHeight}px`;
 
     hint.textContent = ui.filtering ? FILTER_HINT : HINT;
+    hint.hidden = !hints();
+  }
+  function hints() {
+    return getState()?.settings?.switcher?.hints !== false;
   }
 
   async function act(effect) {
     if (!effect) return;
     try {
       if (effect.type === "close") return onClose();
+      if (effect.type === "hints") return await run("settings:set", { module: "switcher", key: "hints", value: !hints() });
       if (effect.type === "kill") return await run("switcher:kill", { id: effect.id, windowId });
       if (effect.type === "enter") await cmd("folder:enter", { id: effect.id, windowId });
       else await cmd("switcher:open", { id: effect.id, windowId });
@@ -159,7 +167,7 @@ export function createTreeMenu({ root, windowId, getState, onClose }) {
   function key(name, mods = {}, { typed = false, repeat = false } = {}) {
     if (!showing) return false;
     if (!view || !ui) {
-      early.push([name, mods, { typed: false, repeat }]);
+      early.push(() => key(name, mods, { typed: false, repeat }));
       return true;
     }
     const res = S.press(view, ui, name, mods);
@@ -178,6 +186,22 @@ export function createTreeMenu({ root, windowId, getState, onClose }) {
     return true;
   }
 
+  function move(dir) {
+    if (!view || !ui) {
+      early.push(() => move(dir));
+      return;
+    }
+    ui = S.step(view, ui, dir, getState()?.settings?.walk?.skipUnloaded !== false);
+    draw();
+  }
+  function step(dir, from = "command") {
+    if (!showing) return;
+    const now = Date.now();
+    if (stepped.dir === dir && stepped.from !== from && now - stepped.at < 120) return;
+    stepped = { from, dir, at: now };
+    move(dir);
+  }
+
   function setQuery(query) {
     ui = S.settle(view, { ...ui, query, cursor: null, at: 0 });
     draw();
@@ -193,6 +217,7 @@ export function createTreeMenu({ root, windowId, getState, onClose }) {
       root.hidden = false;
       list.replaceChildren();
       hint.textContent = HINT;
+      hint.hidden = !hints();
       return read();
     },
     close() {
@@ -205,6 +230,7 @@ export function createTreeMenu({ root, windowId, getState, onClose }) {
     isOpen: () => showing,
     update: () => read().catch((e) => toast(e.message)),
     key,
+    step,
     say(text) {
       note.textContent = text;
       note.hidden = !text;

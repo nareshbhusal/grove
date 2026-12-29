@@ -2,26 +2,26 @@
    to .treemenu so it cannot disturb the page it is put in. Same colours as the sidebar.
    Firefox sizes the drop-down to its page (at most 800 x 600). */
 body.popup, .treemenu {
-  --bg: #fbfbfa;
-  --bg-2: #f1f0ee;
-  --bg-hover: #e8e7e4;
-  --fg: #1c1b19;
-  --fg-dim: #77746d;
-  --line: #dcdad5;
-  --accent: #3b6df0;
-  --accent-soft: #3b6df01f;
-  color-scheme: light dark;
+  --bg: var(--theme-bg, #fbfbfa);
+  --bg-2: var(--theme-bg-2, #f1f0ee);
+  --bg-hover: var(--theme-bg-hover, #e8e7e4);
+  --fg: var(--theme-fg, #1c1b19);
+  --fg-dim: var(--theme-fg-dim, #77746d);
+  --line: var(--theme-line, #dcdad5);
+  --accent: var(--theme-accent, #3b6df0);
+  --accent-soft: var(--theme-accent-soft, #3b6df01f);
+  color-scheme: var(--theme-scheme, light dark);
 }
 @media (prefers-color-scheme: dark) {
   body.popup, .treemenu {
-    --bg: #1e1d1b;
-    --bg-2: #282725;
-    --bg-hover: #33322f;
-    --fg: #ecebe7;
-    --fg-dim: #9a978f;
-    --line: #3a3936;
-    --accent: #7ba0ff;
-    --accent-soft: #7ba0ff26;
+    --bg: var(--theme-bg, #1e1d1b);
+    --bg-2: var(--theme-bg-2, #282725);
+    --bg-hover: var(--theme-bg-hover, #33322f);
+    --fg: var(--theme-fg, #ecebe7);
+    --fg-dim: var(--theme-fg-dim, #9a978f);
+    --line: var(--theme-line, #3a3936);
+    --accent: var(--theme-accent, #7ba0ff);
+    --accent-soft: var(--theme-accent-soft, #7ba0ff26);
   }
 }
 

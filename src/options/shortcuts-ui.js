@@ -9,7 +9,7 @@ const NAMES = {
   _execute_sidebar_action: "Show or hide the Grove sidebar",
 };
 
-export async function mountShortcuts(root, { commands = browser.commands, mac = /Mac/.test(navigator.platform) } = {}) {
+export async function mountShortcuts(root, { commands = browser.commands, mac = /Mac/.test(navigator.platform), onChanged = () => {} } = {}) {
   const errors = new Map(); // command name -> what Firefox said
   let recording = null; // the button waiting for keys
 
@@ -18,6 +18,7 @@ export async function mountShortcuts(root, { commands = browser.commands, mac = 
     try {
       if (shortcut === null) await commands.reset(name);
       else await commands.update({ name, shortcut });
+      onChanged();
     } catch (err) {
       errors.set(name, `Firefox did not take “${shortcut}”: ${err.message}`);
     }

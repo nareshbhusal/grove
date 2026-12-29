@@ -111,8 +111,14 @@ export default {
       return moved;
     }, { title: "Move nodes" });
 
-    commands.register("tree:toggle", ({ id, value }) =>
-      mutate((all) => T.setCollapsed(all, id, value), "collapse"));
+    // deep: everything under it too.
+    commands.register("tree:toggle", ({ id, value, deep = false }) =>
+      mutate((all) => {
+        if (!deep || !all[id]) return T.setCollapsed(all, id, value);
+        const to = value === undefined ? !all[id].collapsed : !!value;
+        for (const d of T.descendantsOf(all, id)) if (T.descendantsOf(all, d).length) T.setCollapsed(all, d, to);
+        return T.setCollapsed(all, id, to);
+      }, "collapse"));
 
     commands.register("tree:collapseAll", ({ panelId }) =>
       mutate((all) => T.setAllCollapsed(all, panelId, true), "collapse"), { title: "Collapse all" });

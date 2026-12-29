@@ -72,6 +72,16 @@ export function createSearchBar({ root, onChange, onMove, onEnter, onToggle = ()
       onToggle(false);
     },
     toggle() { open ? api.close() : api.show(); },
+    // The text put there from outside (keys passed on from a web page), without taking the keyboard.
+    set(text) {
+      if (!open) {
+        open = true;
+        root.hidden = false;
+        onToggle(true);
+      }
+      input.value = text;
+      changed();
+    },
     // Where the search is aimed, e.g. “Main” or “Research” and subfolders.
     setScope(text) {
       scope = text;

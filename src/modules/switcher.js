@@ -3,15 +3,20 @@
 // keys on from the page.
 //
 //   shortcut "tree-menu" (manifest, Alt+Shift+Space; changeable in Settings -> Shortcuts)
-//   setting  switcher.place  "popup" (the toolbar drop-down) | "sidebar"
+//   setting  switcher.place  "popup" (the toolbar drop-down) | "sidebar" (a cursor on it) | "overlay" (a tree over it)
 //   commands switcher:open { id, windowId }     go to a tab, wherever it is
-//            switcher:kill { id, windowId }     close a tab from the menu (which stays open)
+//            switcher:kill { id | ids, windowId }  close tabs from the menu (which stays open)
+//            switcher:hold { windowId }         the menu is about to change the active tab itself: stay open
 //            switcher:capture { windowId, on }  the sidebar's menu opened or closed
 //   page     { type: "menu:key", key, ctrl, shift } -> { keep }     { type: "menu:leave" }
 //
 // Why keys come from the page: Firefox does not reliably give a sidebar the keyboard when a shortcut opens it
 // (bugzilla 1502713), so while the menu is up, the page you are on passes its keys to it (content/menukeys.js).
-// Pages extensions cannot run on (about:…, add-on pages) cannot do that, so there the drop-down opens instead.
+// Pages extensions cannot run on (about:…, add-on pages) cannot do that, and nothing else moves the keyboard into
+// the sidebar (tried in Firefox 162: sidebarAction.open, close and open, toggle, setPanel with autofocus, focus()
+// from the page, a popup closing), so there the drop-down opens instead, and says why.
+
+import { LOCAL_FILES_HOW } from "../lib/file-access.js";
 
 const CAPTURABLE = /^(https?|file):/i;
 const NO_SCRIPTS = /^https?:\/\/(addons|accounts)(-dev)?\.(mozilla\.org|firefox\.com)\//i;
@@ -26,11 +31,12 @@ export default {
     const { tree, tabs, settings, bridge } = modules;
 
     settings.register("switcher", {
+      hints: { type: "boolean", label: "Show the key hints under the tree menu (? in the menu switches this)", default: true },
       place: {
         type: "select",
-        label: "The tree menu's shortcut (see Shortcuts) opens it",
+        label: "The tree menu's shortcut (see Shortcuts) opens",
         default: "popup",
-        options: [["popup", "as a drop-down from the toolbar"], ["sidebar", "in the sidebar"]],
+        options: [["popup", "a drop-down from the toolbar"], ["sidebar", "a keyboard cursor on the sidebar as it is"], ["overlay", "a compact tree over the sidebar"]],
       },
     });
 
@@ -51,8 +57,9 @@ export default {
     // ---- the sidebar's menu ------------------------------------------------
 
     const menus = new Map(); // windowId -> { tabId (the page passing keys on), killedAt }
-    const wanted = new Map(); // windowId -> until when a sidebar that connects should open its menu
+    const wanted = new Map(); // windowId -> { surface, steps, until }: a menu to open when its page connects
     const focused = new Set(); // windows whose sidebar has the keyboard
+    const insteadOfSidebar = new Map(); // windowId -> until: the drop-down is standing in for the sidebar
 
     const tell = (tabId, on) => (tabId == null ? Promise.resolve(false) : api.tabs.sendMessage(tabId, { type: "menu:capture", on }).then(() => true, () => false));
     const activeTab = async (windowId) => (await api.tabs.query({ windowId, active: true }).catch(() => []))[0] ?? null;
@@ -65,7 +72,10 @@ export default {
       if (menu.tabId != null && menu.tabId !== tab?.id) await tell(menu.tabId, false);
       menu.tabId = tab?.id ?? null;
       const ok = await tell(menu.tabId, true);
-      bridge.post(windowId, "sidebar", { type: "menu-note", text: ok || focused.has(windowId) ? "" : "This page keeps the keys to itself. Click here to use the menu." });
+      const why = /^file:/i.test(tab?.url ?? "")
+        ? `Firefox keeps Grove off local files until you allow it (${LOCAL_FILES_HOW}, then reload). Or click here to use the menu.`
+        : "This page keeps the keys to itself. Click here to use the menu.";
+      bridge.post(windowId, "sidebar", { type: "menu-note", text: ok || focused.has(windowId) ? "" : why });
       return ok;
     }
 
@@ -85,16 +95,28 @@ export default {
       if (on) focused.add(windowId);
       else focused.delete(windowId);
     });
-    commands.register("switcher:kill", async ({ id, windowId }) => {
+    // Closing or unloading the tab you are on moves you to another: said beforehand, the menu stays for that.
+    const hold = (windowId) => {
       const menu = menus.get(windowId);
-      if (menu) menu.killedAt = Date.now(); // closing the shown tab moves you: the menu stays
-      return commands.run("tab:close", { id, mode: "self" });
+      if (menu) menu.killedAt = Date.now();
+    };
+    commands.register("switcher:hold", ({ windowId }) => hold(windowId));
+    commands.register("switcher:kill", async ({ id, ids, windowId }) => {
+      hold(windowId);
+      return ids ? commands.run("tab:closeMany", { ids }) : commands.run("tab:close", { id, mode: "self" });
     });
 
+    // A menu asked for before its page was there: tell it when it connects.
     bus.on("ui:connected", ({ windowId, surface }) => {
-      if (surface !== "sidebar" || !((wanted.get(windowId) ?? 0) > Date.now())) return;
+      if (surface === "popup" && (insteadOfSidebar.get(windowId) ?? 0) > Date.now()) {
+        insteadOfSidebar.delete(windowId);
+        bridge.post(windowId, "popup", { type: "menu-note", text: "Firefox keeps the keyboard from the sidebar on this page, so here is the drop-down." });
+      }
+      const want = wanted.get(windowId);
+      if (!want || want.surface !== surface || want.until < Date.now()) return;
       wanted.delete(windowId);
-      bridge.post(windowId, "sidebar", { type: "menu", on: true });
+      if (surface === "sidebar") bridge.post(windowId, "sidebar", { type: "menu", on: true });
+      for (const dir of want.steps) bridge.post(windowId, surface, { type: "menu-step", dir });
     });
     bus.on("ui:disconnected", ({ windowId, surface }) => {
       if (surface !== "sidebar") return;
@@ -143,25 +165,58 @@ export default {
       }
     };
 
-    const onCommand = (name, tab) => {
-      if (name !== "tree-menu") return;
-      const windowId = tab?.windowId ?? lastWindow;
-      if (settings.get("switcher", "place") !== "sidebar" || windowId == null) return dropdown();
-      // the shortcut again closes it
-      if (menus.has(windowId) && bridge.hasSurface(windowId, "sidebar")) return dismiss(windowId);
+    const menuOpen = (windowId) => bridge.hasSurface(windowId, "popup") || (menus.has(windowId) && bridge.hasSurface(windowId, "sidebar"));
+
+    const expect = (windowId, surface, dir) => {
+      const before = wanted.get(windowId);
+      const steps = before?.surface === surface && before.until > Date.now() ? before.steps : [];
+      if (dir) steps.push(dir);
+      wanted.set(windowId, { surface, steps, until: Date.now() + 5000 });
+    };
+
+    // Open the menu where the settings say (dir: and move it one tab). Must stay synchronous: see above.
+    function openMenu(windowId, tab, dir = 0) {
+      const toPopup = () => {
+        if (dir) expect(windowId, "popup", dir);
+        dropdown();
+      };
+      if (settings.get("switcher", "place") === "popup" || windowId == null) return toPopup();
       const page = tab ?? shown.get(windowId);
-      if (!forwards(page?.url) && !focused.has(windowId)) return dropdown();
+      if (!forwards(page?.url) && !focused.has(windowId)) {
+        insteadOfSidebar.set(windowId, Date.now() + 5000);
+        return toPopup();
+      }
       const open = bridge.hasSurface(windowId, "sidebar");
-      if (!open) wanted.set(windowId, Date.now() + 5000);
-      menus.set(windowId, {});
+      if (!open) expect(windowId, "sidebar", dir);
+      if (!menus.has(windowId)) menus.set(windowId, {});
       // Also when it is open already: asking again is the one way to move the keyboard into it, where Firefox agrees.
       try {
         Promise.resolve(api.sidebarAction?.open()).catch((err) => log.warn("could not open the sidebar", err));
       } catch (err) {
         log.warn("could not open the sidebar", err);
       }
-      if (open) bridge.post(windowId, "sidebar", { type: "menu", on: true });
+      if (open) {
+        bridge.post(windowId, "sidebar", { type: "menu", on: true });
+        if (dir) bridge.post(windowId, "sidebar", { type: "menu-step", dir });
+      }
       return undefined;
+    }
+
+    // Alt+PageUp / PageDown: move in the menu, opening it first if it is not up.
+    function step(windowId, tab, dir) {
+      for (const surface of ["popup", "sidebar"]) {
+        if (surface === "sidebar" && !menus.has(windowId)) continue;
+        if (bridge.post(windowId, surface, { type: "menu-step", dir })) return undefined;
+      }
+      return openMenu(windowId, tab, dir);
+    }
+
+    const onCommand = (name, tab) => {
+      if (name !== "tree-menu") return undefined;
+      const windowId = tab?.windowId ?? lastWindow;
+      // the shortcut again closes the sidebar's
+      if (windowId != null && menus.has(windowId) && bridge.hasSurface(windowId, "sidebar")) return dismiss(windowId);
+      return openMenu(windowId, tab);
     };
 
     api.commands?.onCommand.addListener(onCommand);
@@ -173,7 +228,7 @@ export default {
     for (const tab of await api.tabs.query({ active: true }).catch(() => [])) shown.set(tab.windowId, tab);
 
     return {
-      exports: {},
+      exports: { menuOpen, step, currentWindow: () => lastWindow },
       teardown() {
         api.commands?.onCommand.removeListener(onCommand);
         api.tabs.onActivated.removeListener(onActivated);

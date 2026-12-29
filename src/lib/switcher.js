@@ -7,6 +7,7 @@
 //   rowsOf(view, ui)          -> [{ id, node, depth, hasKids, folded, where, section }]
 //   press(view, ui, key, mods) -> { ui, effect, used }
 //         effect: null | { type: "open", id } | { type: "enter", id } (a folder) | { type: "kill", id } | { type: "close" }
+//                 | { type: "hints" } (show or hide the key hints)
 //         used:   false when the key is not the switcher's (typing in the filter)
 //
 // Nothing here changes the tree or switches tabs: folding and walking about stay inside the menu.
@@ -107,6 +108,19 @@ export function toggle(view, ui, id) {
   return settle(view, { ...ui, folds });
 }
 
+// Fold or unfold a branch with everything under it, all levels at once.
+function toggleAll(view, ui, row) {
+  const fold = !row.folded;
+  const folds = new Map(ui.folds);
+  const visit = (node) => {
+    const kids = childrenOf(view.nodes, node.id, node.panelId).filter(shows);
+    if (kids.length) folds.set(node.id, fold);
+    kids.forEach(visit);
+  };
+  visit(row.node);
+  return settle(view, { ...ui, folds });
+}
+
 // What choosing a row does.
 export function choose(row) {
   return row ? { type: row.node.type === "folder" ? "enter" : "open", id: row.id } : null;
@@ -132,10 +146,11 @@ export function press(view, ui, key, { ctrl = false, shift = false, alt = false,
   if (key === "PageDown") return by(PAGE, false);
   if (key === "PageUp") return by(-PAGE, false);
   if (key === "Enter") return done(ui, choose(row));
+  // Tab folds or unfolds what is under the highlighted row; with Shift, every level of it. It is always taken, so
+  // that it never moves the keyboard out of the menu.
   if (key === "Tab") {
-    const ids = view.panels.map((p) => p.id);
-    const i = ids.indexOf(ui.panelId);
-    return done(toPanel(view, ui, ids[(i + (shift ? -1 : 1) + ids.length) % ids.length]));
+    if (!row?.hasKids) return done();
+    return done(shift ? toggleAll(view, ui, row) : toggle(view, ui, row.id));
   }
 
   if (ui.filtering) {
@@ -165,6 +180,12 @@ export function press(view, ui, key, { ctrl = false, shift = false, alt = false,
     return done(settle(view, { ...ui, rootId, folds, cursor: from.id }));
   };
 
+  // The next or previous folder or row with something under it; else the end of the list.
+  const jump = (d) => {
+    for (let i = at + d; i >= 0 && i < rows.length; i += d) if (rows[i].hasKids || rows[i].node.type === "folder") return go(i);
+    return go(d > 0 ? Math.max(0, rows.length - 1) : 0);
+  };
+
   switch (key) {
     case "j": return by(1, true);
     case "k": return by(-1, true);
@@ -186,7 +207,11 @@ export function press(view, ui, key, { ctrl = false, shift = false, alt = false,
       return parent >= 0 ? go(parent) : widen();
     }
     case "Backspace": return widen();
+    case " ":
     case "o": return done(ui, choose(row));
+    case "{": return jump(-1);
+    case "}": return jump(1);
+    case "?": return done(ui, { type: "hints" });
     case "x":
     case "Delete": return done(ui, row && row.node.type === "tab" ? { type: "kill", id: row.id } : null);
     case "/": return done({ ...ui, filtering: true, query: "" });
@@ -205,6 +230,19 @@ export function press(view, ui, key, { ctrl = false, shift = false, alt = false,
 function neighbour(view, ui, d) {
   const ids = view.panels.map((p) => p.id);
   return ids[(ids.indexOf(ui.panelId) + d + ids.length) % ids.length];
+}
+
+// The walk keys (Alt+Up / Down) in the menu: from tab to tab, past folders (and, if asked, past what is not loaded).
+export function step(view, ui, dir, skipUnloaded = false) {
+  const rows = rowsOf(view, ui);
+  const at = rows.findIndex((r) => r.id === ui.cursor);
+  for (let k = 1; k <= rows.length; k++) {
+    const i = (((at + dir * k) % rows.length) + rows.length) % rows.length;
+    const node = rows[i].node;
+    if (node.type !== "tab" || (skipUnloaded && (node.tabId == null || node.discarded))) continue;
+    return { ...ui, cursor: rows[i].id, at: i, pending: "" };
+  }
+  return ui;
 }
 
 // Which tab each of Firefox's Alt+number keys reaches, from the window's tabs as tabs.query gives them:

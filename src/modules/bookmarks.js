@@ -128,8 +128,8 @@ export default {
       return count;
     }
 
-    commands.register("bookmarks:save", async ({ ids = [], parentId = null, index = null, windowId = null }) => {
-      const { plan, skipped } = B.planFromTree(tree.all(), ids);
+    commands.register("bookmarks:save", async ({ ids = [], parentId = null, index = null, windowId = null, alone = false }) => {
+      const { plan, skipped } = B.planFromTree(tree.all(), ids, { alone });
       // Where you chose, else the default folder, else Other Bookmarks. Nothing is ever made for you.
       const into = (await folderOk(parentId))?.id ?? (await folderOk(prefs.defaultId))?.id ?? B.OTHER;
       if (!plan.length || !into) {
@@ -415,14 +415,14 @@ export default {
     const few = (n) => (n === 1 ? "" : `s`);
     // The save entries for a menu: one that asks where (a picker), or, once a default is set and asking is off,
     // one that saves straight there and one that asks.
-    async function saveItems(id, what, ids) {
+    async function saveItems(id, what, ids, more = {}) {
       const def = await folderOk(prefs.defaultId);
       const last = await folderOk(prefs.lastId);
       const initial = def?.id ?? last?.id ?? B.OTHER;
-      const asks = { id: `${id}-pick`, ui: "bookmark", args: { ids }, initial, count: ids.length, withWindow: true };
+      const asks = { id: `${id}-pick`, ui: "bookmark", args: { ids, ...more }, initial, count: ids.length, withWindow: true };
       if (get("ask") || !def) return [{ ...asks, label: `${what}…` }];
       return [
-        { id, label: `${what} to “${def.title || "Untitled"}”`, command: "bookmarks:save", args: { ids, parentId: def.id }, withWindow: true },
+        { id, label: `${what} to “${def.title || "Untitled"}”`, command: "bookmarks:save", args: { ids, parentId: def.id, ...more }, withWindow: true },
         { ...asks, label: `${what} to…` },
       ];
     }
@@ -443,7 +443,9 @@ export default {
       const below = T.descendantsOf(all, node.id).length;
       const what = node.type === "folder" ? "Save folder to bookmarks" : below ? "Bookmark tab and children" : "Bookmark tab";
       // Next to the other things you do with a tab, before the separator that leads to closing it.
-      return placed(items, await saveItems("bm-save", what, [node.id]), "sep3");
+      // A tab with tabs under it can also be saved by itself.
+      const alone = node.type === "tab" && below ? await saveItems("bm-save-one", "Bookmark tab", [node.id], { alone: true }) : [];
+      return placed(items, [...alone, ...(await saveItems("bm-save", what, [node.id]))], "sep3");
     }, { priority: 60 });
 
     return {

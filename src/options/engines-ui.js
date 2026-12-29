@@ -125,7 +125,7 @@ export function mountEngines(root) {
       h("p", { class: "hint" },
         "Your own search engines, kept by Grove. Firefox does not let an extension read the address of the engines you added, or change them, so this is a separate list: it is saved in Grove's backups and exports, and you can use it from the address bar (type ",
         h("code", {}, "gs"), " then a keyword and your search, e.g. ", h("code", {}, "gs wk red panda"), ") and for text you drop on the sidebar."),
-      h("div", { class: "grid", style: { gridTemplateColumns: "1fr" } }, h("label", { class: "eng-pick" }, "Text dropped on the sidebar is searched for with ", dropSelect)),
+      h("div", { class: "grid", style: { gridTemplateColumns: "1fr" } }, h("label", { class: "eng-pick" }, "Text dropped on the sidebar, and text typed in the search box without a keyword, is searched for with ", dropSelect)),
       engines.length ? h("div", { class: "eng-list" }, ...engines.map((e, i) => (editing === e.id ? form(e) : row(e, i)))) : h("p", { class: "hint" }, "No engines yet. Import them or add one below."),
       editing === "new" ? form(draft) : h("div", { class: "row-actions" }, h("button", { class: "primary", onclick: () => { editing = "new"; draw(); } }, "Add an engine")),
 

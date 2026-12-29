@@ -844,7 +844,7 @@ export default {
       }
       return api.tabs.get(tabId).catch(() => null);
     }
-    commands.register("tab:search", async ({ text, windowId = null, parentId = null, index = null, panelId = null, into = null }) => {
+    commands.register("tab:search", async ({ text, windowId = null, parentId = null, index = null, panelId = null, into = null, switchTo = null }) => {
       const query = String(text ?? "").replace(/\s+/g, " ").trim();
       if (!query) return { opened: 0, error: null };
       if (query.length > MAX_SEARCH) return { opened: 0, error: `That text is too long to search for (${query.length} characters; the limit is ${MAX_SEARCH}).` };
@@ -853,7 +853,8 @@ export default {
       // hooks "search:query" gets { query, url: null } and sets `url`.
       const routed = await hooks.run("search:query", { query, url: null }, { source: "drop" });
       if (routed?.url) {
-        const r = await commands.run("tab:openUrls", { urls: [routed.url], windowId, parentId, index, panelId, into, switchTo: !!settings.get("tabs", "dropTextSwitch") });
+        const toFront = switchTo ?? !!settings.get("tabs", "dropTextSwitch");
+        const r = await commands.run("tab:openUrls", { urls: [routed.url], windowId, parentId, index, panelId, into, switchTo: toFront });
         return { opened: r.opened ?? 0, error: r.error ?? null };
       }
       const wid = windowId ?? (await api.windows.getLastFocused()).id;
@@ -871,7 +872,7 @@ export default {
       const all = tree.all();
       const here = targetPanel === view.panelId && (view.folderId == null || parentId === view.folderId || (parentId && T.isAncestor(all, view.folderId, parentId)));
       const front = async (r) => {
-        if (r.opened && here && settings.get("tabs", "dropTextSwitch")) await api.tabs.update(tab.id, { active: true }).catch(() => {});
+        if (r.opened && here && (switchTo ?? settings.get("tabs", "dropTextSwitch"))) await api.tabs.update(tab.id, { active: true }).catch(() => {});
         return r;
       };
       try {

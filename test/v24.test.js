@@ -1,5 +1,6 @@
 // 0.27: the tree menu in the sidebar (where the shortcut opens it, keys passed on from the page), gt / gs in the
 // menu, and shortcut names.
+import { localFilesBlocked } from "../src/lib/file-access.js";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { boot, settle } from "./helpers.js";
@@ -97,6 +98,24 @@ test("on a page extensions cannot run on, the drop-down opens instead", async ()
   await shortcut();
   assert.equal(t.sim.popupOpens, 1);
   assert.equal(sent(sidebar, "menu").length, 1);
+});
+
+test("on a local file that Firefox keeps Grove off, the menu says how to allow it", async () => {
+  const { t, tabId, sidebar, shortcut, sent } = await setup();
+  await t.browser.tabs.update(tabId, { url: "file:///home/me/page.html" });
+  await settle();
+  t.sim.noScripts.add(tabId);
+  await shortcut();
+  await t.run("switcher:capture", { windowId: t.winId, on: true });
+  assert.match(sent(sidebar, "menu-note").at(-1).text, /Access local files on your computer/);
+});
+
+test("local files count as blocked only where Firefox makes it a switch, and it is off", async () => {
+  const api = (version, allowed) => ({ runtime: { getBrowserInfo: async () => ({ version }) }, extension: { isAllowedFileSchemeAccess: async () => allowed } });
+  assert.equal(await localFilesBlocked(api("162.0", false)), true);
+  assert.equal(await localFilesBlocked(api("162.0", true)), false);
+  assert.equal(await localFilesBlocked(api("146.0.1", false)), false); // it always said false there
+  assert.equal(await localFilesBlocked({}), false);
 });
 
 test("a page that keeps its keys is said so; clicking the page or switching tab closes the menu", async () => {

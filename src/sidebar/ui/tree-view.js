@@ -89,6 +89,16 @@ export function createTreeView({ root, getState, getWindowId, openMenu, openNote
     }
     paintSelection();
   }
+  // Exactly these rows (the keyboard cursor's Shift and V).
+  function selectSpan(ids) {
+    selected.clear();
+    for (const id of ids) {
+      selected.add(id);
+      for (const d of hiddenBelow(id)) selected.add(d);
+    }
+    anchor = ids[0] ?? null;
+    paintSelection();
+  }
   // Is this selected row out of sight only because a selected row above it is folded?
   function foldedIntoSelection(id) {
     const nodes = getState()?.nodes ?? {};
@@ -515,6 +525,9 @@ export function createTreeView({ root, getState, getWindowId, openMenu, openNote
     setPeek,
     getPeek: () => peek?.panelId ?? null,
     clearSelection,
+    toggleSelect,
+    selectSpan,
+    selectedIds: () => selectionInOrder(),
     moveCursor,
     activateCursor,
     selectionSize: () => selected.size,

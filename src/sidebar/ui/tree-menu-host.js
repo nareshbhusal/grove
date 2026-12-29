@@ -1,17 +1,24 @@
-// The tree menu (switcher/menu-view.js) laid over the sidebar. The background opens and closes it (the shortcut),
+// The tree menu in the sidebar: the sidebar itself with a keyboard cursor on it (sidebar-cursor.js), or the compact
+// tree laid over it (switcher/menu-view.js), as the settings say. The background opens and closes it (the shortcut),
 // and passes on the keys pressed on the web page while it is up; keys pressed here go to it directly.
 
 import { createTreeMenu } from "../../switcher/menu-view.js";
+import { createSidebarCursor } from "./sidebar-cursor.js";
+import { walkDirOf } from "../../lib/walk.js";
 import { cmd } from "./client.js";
 
-export function createTreeMenuHost({ root, getState, getWindowId }) {
-  let menu = null;
+export function createTreeMenuHost({ root, bar, getState, getWindowId, search, marks, pmarks, tree, menu: contextMenu, look }) {
+  let menu = null; // the one that is up, or was last
+  let overlay = null;
+  let cursor = null;
   const quiet = (name, args) => cmd(name, args).catch(() => {});
   const windowId = () => getWindowId();
 
   function show() {
     if (menu?.isOpen()) return;
-    menu ??= createTreeMenu({ root, windowId: windowId(), getState, onClose: hide });
+    menu = getState()?.settings?.switcher?.place === "overlay"
+      ? (overlay ??= createTreeMenu({ root, windowId: windowId(), getState, onClose: hide }))
+      : (cursor ??= createSidebarCursor({ bar, getState, getWindowId, search: search(), marks: marks(), pmarks: pmarks(), tree, menu: contextMenu, look, onClose: hide }));
     menu.open();
     quiet("switcher:capture", { windowId: windowId(), on: true });
   }
@@ -22,7 +29,15 @@ export function createTreeMenuHost({ root, getState, getWindowId }) {
   }
 
   window.addEventListener("keydown", (e) => {
-    if (!menu?.isOpen() || e.isComposing || e.altKey || e.metaKey) return;
+    if (!menu?.isOpen() || e.isComposing || menu.passes?.(e)) return;
+    const dir = walkDirOf(e, getState()?.settings?.walk?.keys);
+    if (dir) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      menu.step(dir, "key");
+      return;
+    }
+    if (e.altKey || e.metaKey) return;
     const typed = e.target instanceof HTMLInputElement;
     const used = menu.key(e.key, { ctrl: e.ctrlKey, shift: e.shiftKey }, { typed, repeat: e.repeat });
     if (e.ctrlKey && !used) return; // Firefox's own
@@ -43,6 +58,7 @@ export function createTreeMenuHost({ root, getState, getWindowId }) {
     message(msg) {
       if (msg?.type === "menu") msg.on ? show() : hide();
       else if (msg?.type === "menu-key" && menu?.isOpen()) menu.key(msg.key, { ctrl: msg.ctrl, shift: msg.shift });
+      else if (msg?.type === "menu-step" && menu?.isOpen()) menu.step(msg.dir, "command");
       else if (msg?.type === "menu-note" && menu?.isOpen()) menu.say(msg.text);
     },
     update: () => menu?.isOpen() && menu.update(),

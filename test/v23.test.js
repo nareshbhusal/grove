@@ -80,14 +80,38 @@ test("inside a folder: only its rows, and Backspace looks around it", () => {
   assert.deepEqual(ids(view, ui), ["pin", "a", "b", "b1", "b2", "F", "f1"]);
 });
 
-test("Tab looks at another panel without going there", () => {
+test("gt looks at another panel without going there", () => {
   const view = sample();
-  let { ui } = type(view, S.open(view), "Tab");
+  let { ui } = type(view, S.open(view), "g", "t");
   assert.equal(ui.panelId, "q");
   assert.deepEqual(ids(view, ui), ["pin", "o"]);
   assert.equal(ui.cursor, "o");
-  ({ ui } = type(view, ui, ["Tab", { shift: true }]));
+  ({ ui } = type(view, ui, "g", "s"));
   assert.equal(ui.cursor, "a");
+});
+
+test("Tab folds and unfolds the branch under the row; Shift+Tab every level of it", () => {
+  const view = sample();
+  view.nodes.deep = { id: "deep", parentId: "b1", order: 0, panelId: "p", type: "tab", title: "deep", url: u("deep") };
+  const all = ["pin", "a", "b", "b1", "deep", "b2", "F", "f1"];
+  let { ui } = type(view, S.open(view), "j", "Tab");
+  assert.deepEqual(ids(view, ui), ["pin", "a", "b", "F", "f1"]);
+  assert.equal(ui.cursor, "b");
+  ({ ui } = type(view, ui, "Tab"));
+  assert.deepEqual(ids(view, ui), all);
+  ({ ui } = type(view, ui, ["Tab", { shift: true }])); // fold all of b
+  ({ ui } = type(view, ui, "Tab")); // one level back: b1 is still folded
+  assert.deepEqual(ids(view, ui), ["pin", "a", "b", "b1", "b2", "F", "f1"]);
+  ({ ui } = type(view, ui, "Tab", ["Tab", { shift: true }])); // fold b, then open all of it
+  assert.deepEqual(ids(view, ui), all);
+  const leaf = type(view, ui, "k"); // on a, which has nothing under it
+  const res = S.press(view, leaf.ui, "Tab");
+  assert.equal(res.used, true, "Tab never leaves the menu");
+  assert.equal(res.ui.panelId, "p");
+  assert.deepEqual(ids(view, res.ui), all);
+  const filtering = type(view, res.ui, "/");
+  assert.equal(S.press(view, filtering.ui, "Tab").used, true);
+  assert.equal(view.nodes.b.collapsed, undefined, "the sidebar is left as it was");
 });
 
 test("/ filters every panel; letters are typed, arrows still move", () => {

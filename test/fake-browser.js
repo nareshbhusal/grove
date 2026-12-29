@@ -5,6 +5,8 @@
 import { readFileSync } from "node:fs";
 
 // Read from the real manifest, so a missing permission fails the tests too.
+const MANIFEST = JSON.parse(readFileSync(new URL("../manifest.json", import.meta.url), "utf8"));
+
 export const MANIFEST_PERMISSIONS = JSON.parse(readFileSync(new URL("../manifest.json", import.meta.url), "utf8")).permissions;
 
 function ev() {
@@ -346,6 +348,8 @@ export function createFakeBrowser({ storageData = {} } = {}) {
     },
 
     runtime: {
+      getURL: (path) => `moz-extension://fake/${path.replace(/^\//, "")}`,
+      getManifest: () => MANIFEST,
       onConnect: E.connect,
       onMessage: E.message,
       onSuspend: ev(),
@@ -407,10 +411,21 @@ export function createFakeBrowser({ storageData = {} } = {}) {
       },
     },
 
-    commands: { onCommand: E.command },
+    // The manifest's shortcuts, which can be changed like Firefox's.
+    commands: {
+      onCommand: E.command,
+      async getAll() {
+        return Object.entries(MANIFEST.commands).map(([name, c]) => ({ name, description: c.description, shortcut: sim.shortcuts.get(name) ?? c.suggested_key?.default ?? "" }));
+      },
+      async update({ name, shortcut }) {
+        if (/nope/i.test(shortcut)) throw new Error("Invalid shortcut");
+        sim.shortcuts.set(name, shortcut);
+      },
+      async reset(name) { sim.shortcuts.delete(name); },
+    },
 
     // Like sidebarAction.open, only allowed while a click or key press is being handled.
-    browserAction: { async openPopup() { sim.popupOpens++; } },
+    browserAction: { async openPopup() { sim.popupOpens++; sim.popupShown = sim.popup; }, async setPopup({ popup }) { sim.popup = popup; } },
   };
 
   // ---- test helpers (not part of the real API) ---------------------------
@@ -444,6 +459,7 @@ export function createFakeBrowser({ storageData = {} } = {}) {
     pageMessages: [], // tabs.sendMessage calls
     noScripts: new Set(), // tab ids whose page runs no content scripts
     popupOpens: 0,
+    shortcuts: new Map(), // changed shortcuts
     // A message from a content script in a tab, the way the background receives it.
     async fromPage(tabId, msg) {
       const rs = await E.message.dispatch(msg, { tab: clone(tabs.get(tabId)) });

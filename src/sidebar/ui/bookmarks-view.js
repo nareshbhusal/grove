@@ -46,6 +46,7 @@ export function createBookmarksView({ root, getState, getWindowId, showMenu, onT
   const expanded = new Set(saved.expanded ?? []);
   const folded = new Set(saved.folded ?? []); // embedded: the folders whose section is folded away
   let query = "";
+  let searching = false; // a search put there from outside (the keyboard cursor)
   let cursor = null;
   let shownCursor = null; // the cursor as of the last redraw
   let dragging = null;
@@ -733,6 +734,24 @@ export function createBookmarksView({ root, getState, getWindowId, showMenu, onT
       if (changedFolder) { list.scrollTop = 0; load(); }
     },
     focusSearch() { api.show(); search.focus(); search.select(); },
+    // The selection, as the keyboard cursor works it (Shift, V, v).
+    toggleSelect,
+    selectSpan(ids) {
+      selected.clear();
+      for (const id of ids) selected.add(id);
+      anchor = ids[0] ?? null;
+      paintSelection();
+    },
+    selectedIds: () => order.filter((id) => selected.has(id)),
+    clearSelection,
+    // The search as the keyboard cursor sets it, without taking the keyboard. null: not searching.
+    query: () => (query || searching ? query : null),
+    setQuery(text) {
+      searching = text !== null;
+      search.value = query = text ?? "";
+      clearSelection();
+      render();
+    },
     // The bookmarks changed somewhere: fetch again, if anyone is looking.
     changed() { if (open) load(); },
     // The tabs changed (icons, which pages are open): redraw from what we have.

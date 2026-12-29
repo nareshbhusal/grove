@@ -2,14 +2,23 @@
 // sidebar uses, so a private window shows only its own.
 
 import { connect } from "../sidebar/ui/client.js";
+import { followTheme } from "../sidebar/ui/theme.js";
 import { createTreeMenu } from "./menu-view.js";
+import { walkDirOf } from "../lib/walk.js";
 
 const { id: windowId, incognito } = await browser.windows.getCurrent();
 let state = null;
+const theme = followTheme({ windowId, surface: "popup" });
 const menu = createTreeMenu({ root: document.getElementById("menu"), windowId, getState: () => state, onClose: () => window.close() });
 
 document.addEventListener("keydown", (e) => {
   if (e.isComposing) return;
+  const dir = walkDirOf(e, state?.settings?.walk?.keys);
+  if (dir) {
+    e.preventDefault();
+    menu.step(dir, "key");
+    return;
+  }
   const typed = e.target instanceof HTMLInputElement;
   if (!menu.key(e.key, { ctrl: e.ctrlKey, shift: e.shiftKey, alt: e.altKey, meta: e.metaKey }, { typed, repeat: e.repeat })) return;
   e.preventDefault();
@@ -20,5 +29,9 @@ menu.open();
 connect((next) => {
   if (!!next.private !== !!incognito) return; // the first state is sent before the background knows who is asking
   state = next;
+  theme(state.settings?.appearance?.followTheme !== false);
   menu.update();
-}, { windowId, surface: "popup" });
+}, { windowId, surface: "popup", onOther: (msg) => {
+  if (msg?.type === "menu-step") menu.step(msg.dir, "command");
+  else if (msg?.type === "menu-note") menu.say(msg.text);
+} });

@@ -40,7 +40,8 @@
   window.addEventListener("keydown", (e) => {
     if (!on || !e.isTrusted || e.isComposing) return;
     if (e.altKey || e.metaKey) return; // the browser's and the desktop's own
-    if (e.ctrlKey && !["j", "k", "n", "p"].includes(e.key)) return;
+    // Of the Ctrl keys, only the ones the menu has a use for.
+    if (e.ctrlKey && !["j", "k", "n", "p", "d", "u", "r", "s", "g", "h", "[", "Enter"].includes(e.key)) return;
     if (["Shift", "Control", "CapsLock", "AltGraph"].includes(e.key)) return;
     swallow(e);
     taken.add(e.code);

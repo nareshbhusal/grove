@@ -6,7 +6,8 @@
 // or from a Grove backup; it travels in Grove's exports and automatic backups; and it can be exported alone.
 //
 // Where the engines are used:
-//   address bar   type  gs <keyword> <terms>   ("gs" is Grove's keyword; the engine's keyword follows)
+//   address bar   type  gs <keyword> <terms>   ("gs" is Grove's keyword; the engine's keyword follows, "@" or not)
+//   search box    modules/quicksearch.js (it takes "gs <keyword> <terms>" too)
 //   dropped text  with the engine chosen in settings, or by a keyword at the start of the text (if switched on)
 //   other modules `modules.engines.resolve(text)` and `.urlFor(id|keyword, query)`
 //
@@ -30,7 +31,7 @@ import { uid } from "../lib/util.js";
 import { readMozlz4, bytesFromBase64 } from "../lib/mozlz4.js";
 import {
   MAX_ENGINES, validateEngine, buildUrl, matchKeyword, mergeEngines, sameName,
-  fromGroveJson, fromFirefoxSettings, fromOpenSearch, sniff, toGroveJson,
+  fromGroveJson, fromFirefoxSettings, fromOpenSearch, sniff, toGroveJson, stripAtSign,
 } from "../lib/engines.js";
 
 const esc = (s) => String(s ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
@@ -147,19 +148,19 @@ export default {
     if (omnibox?.onInputEntered) {
       omnibox.setDefaultSuggestion?.({ description: "Search with one of your Grove engines: type its keyword, then your terms" });
       omnibox.onInputChanged.addListener((text, suggest) => {
-        const m = resolve(text);
+        const m = matchKeyword(list(), text, { loose: true });
         if (m) {
           suggest([{ content: `${m.engine.keyword} ${m.query}`.trim(), description: esc(`${m.engine.name}${m.query ? `: ${m.query}` : ""}`) }]);
           return;
         }
         const word = text.trim().toLowerCase();
         suggest(list()
-          .filter((e) => !word || e.keyword.startsWith(word) || e.name.toLowerCase().includes(word))
+          .filter((e) => !word || stripAtSign(e.keyword).startsWith(stripAtSign(word)) || e.name.toLowerCase().includes(word))
           .slice(0, 8)
           .map((e) => ({ content: `${e.keyword || e.name} `, description: esc(`${e.name}${e.keyword ? `  (${e.keyword})` : ""}`) })));
       });
       omnibox.onInputEntered.addListener(async (text, disposition) => {
-        const m = resolve(text);
+        const m = matchKeyword(list(), text, { loose: true });
         const fallback = data().dropEngine && byRef(data().dropEngine);
         const target = m ?? (fallback && text.trim() ? { engine: fallback, query: text.trim() } : null);
         if (!target) return;

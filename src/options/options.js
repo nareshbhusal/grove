@@ -4,6 +4,7 @@ import * as T from "../lib/tree.js";
 import { mountEngines } from "./engines-ui.js";
 import { mountViews } from "./views.js";
 import { mountShortcuts } from "./shortcuts-ui.js";
+import { localFilesBlocked, LOCAL_FILES_HOW } from "../lib/file-access.js";
 
 let state = null;
 let containers = [];
@@ -401,7 +402,7 @@ function renderData() {
     if (!f) return;
     try {
       const r = await cmd("io:import", { text: await f.text(), mode: mode.value });
-      toast(`Imported ${r.tabs} tabs${r.notes ? ` and ${r.notes} notes` : ""} into ${r.panels} panel(s)${r.panelsCreated ? ` (${r.panelsCreated} new)` : ""}${r.containersCreated ? `, and created ${r.containersCreated} container(s)` : ""}.${r.unreadable ? ` ${r.unreadable} damaged entr${r.unreadable === 1 ? "y was" : "ies were"} skipped.` : ""}${r.bookmarks ? ` Bookmarks: ${r.bookmarks.saved} added${r.bookmarks.duplicates ? `, ${r.bookmarks.duplicates} already there` : ""}.` : ""} Open them from the sidebar.`);
+      toast(`Imported ${r.tabs} tabs${r.notes ? ` and ${r.notes} notes` : ""} into ${r.panels} panel(s)${r.panelsCreated ? ` (${r.panelsCreated} new)` : ""}${r.containersCreated ? `, and created ${r.containersCreated} container(s)` : ""}.${r.unreadable ? ` ${r.unreadable} damaged entr${r.unreadable === 1 ? "y was" : "ies were"} skipped.` : ""}${r.bookmarks ? ` Bookmarks: ${r.bookmarks.saved} added${r.bookmarks.duplicates ? `, ${r.bookmarks.duplicates} already there` : ""}.` : ""}${r.shortcuts ? ` ${r.shortcuts} keyboard shortcut(s) set.` : ""} Open them from the sidebar.`);
     } catch (e) {
       toast(e.message);
     }
@@ -481,8 +482,9 @@ async function renderDiagnostics() {
   let placement = [];
   let route = [];
   let closes = [];
+  let walks = [];
   try {
-    [placement, route, closes] = await Promise.all([cmd("diag:list", { kind: "placement" }), cmd("diag:list", { kind: "route" }), cmd("diag:list", { kind: "close" })]);
+    [placement, route, closes, walks] = await Promise.all(["placement", "route", "close", "walk"].map((kind) => cmd("diag:list", { kind })));
   } catch (e) {
     body.textContent = e.message;
     return;
@@ -506,6 +508,9 @@ async function renderDiagnostics() {
     h("h3", {}, "Closing the tab you are looking at"),
     h("p", { class: "hint" }, "Where Grove planned for you to land, and where Firefox took you."),
     table(["Time", "Closed", "Planned", "Went to", "Result"], closes.slice(0, 25).map((e) => [when(e.at), e.url ?? "", e.expected ?? "", e.went ?? "", e.result ?? ""])),
+    h("h3", {}, "Going up and down the tabs (Alt+Up / Alt+Down)"),
+    h("p", { class: "hint" }, "Each press Grove received. If you press the keys and no line appears here, Firefox never passed them on: something else is using that combination. Give it another one under Shortcuts."),
+    table(["Time", "Key", "Result"], walks.slice(0, 25).map((e) => [when(e.at), e.dir, e.result])),
     h("div", { class: "row-actions" },
       h("button", { onclick: renderDiagnostics }, "Refresh"),
       h("button", { onclick: async () => { await cmd("diag:clear"); renderDiagnostics(); } }, "Clear"))
@@ -540,10 +545,22 @@ function render({ force = false } = {}) {
   renderDiagnostics();
 }
 
+// Looked at again whenever you come back to this page, since the switch is flipped elsewhere.
+function watchLocalFiles() {
+  const note = h("p", { class: "hint", role: "note", hidden: true },
+    `Vim keys, link hints, find and the sidebar menu's page keys do not work on local files (file://) yet. To allow them: ${LOCAL_FILES_HOW}, then reload the file. Web pages need nothing.`);
+  $("settings-body").before(note);
+  const check = async () => { note.hidden = !(await localFilesBlocked(globalThis.browser)); };
+  window.addEventListener("focus", check);
+  document.addEventListener("visibilitychange", check);
+  check();
+}
+
 async function main() {
+  watchLocalFiles();
   renderStrip();
   mountEngines($("engines-body"));
-  mountShortcuts($("shortcuts-body")).catch((err) => { $("shortcuts-body").textContent = err.message; });
+  mountShortcuts($("shortcuts-body"), { onChanged: () => cmd("shortcuts:changed").catch(() => {}) }).catch((err) => { $("shortcuts-body").textContent = err.message; });
   // The diagnostics are not part of the state, so they are read again whenever that view is opened.
   mountViews({ onShow: (id) => { if (id === "diagnostics" && state) renderDiagnostics(); } });
   await loadContainers();
