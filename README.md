@@ -205,11 +205,18 @@ is used instead). `Ctrl+Enter` searches in the tab you are on. An address opens 
 With [your search engines](#search-engines), start with a keyword (`wk red panda`), or write it as in the address bar (`gs wk red panda`).
 `Tab` completes a keyword from its first letters, or from the engine's name. An `@` in a keyword can be left out after `gs` and when
 completing (`yout` `Tab` gives `@youtube`); without `gs` it has to be there, so that an ordinary search stays one. Without a keyword, the
-engine chosen for dropped text is used, else Firefox's. `↑` `↓` go through your earlier searches, as `/` does; `Esc` closes.
+engine chosen for dropped text is used, else Firefox's. `↑` goes back through your earlier searches, as `/` does; `Esc` closes.
 
-Under Settings → quicksearch, the list of keywords and the line of key hints can each be turned off.
+**Suggestions.** As you type, the drop-down lists matching bookmarks (★) and, if you turn it on, pages from your history. Every word
+has to be in the title or the address. `↓` `↑` (or `Ctrl+J` `Ctrl+K`) pick one, `Enter` opens it in a new tab, `Ctrl+Enter` in this
+one, and a click works too. Nothing is picked until you move to it, so `Enter` alone always searches for what you typed. With nothing
+picked, `↑` still goes to your earlier searches. No suggestions once an engine is named (`wk …`, `gs …`). Selector mode's `s` line has
+none.
 
-Change the shortcut in Settings → Shortcuts. (`modules/quicksearch.js`, `src/search/`, `lib/websearch.js`, `lib/history.js`.)
+Under Settings → quicksearch: suggestions from bookmarks (on), from history (off; turning it on makes Firefox ask for the permission),
+the list of keywords and the line of key hints.
+
+Change the shortcut in Settings → Shortcuts. (`modules/quicksearch.js`, `src/search/`, `lib/websearch.js`, `lib/suggest.js`, `lib/history.js`.)
 
 ### Theme colours
 

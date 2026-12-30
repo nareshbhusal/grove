@@ -1,7 +1,7 @@
 {
   "manifest_version": 2,
   "name": "Grove",
-  "version": "0.33.0",
+  "version": "0.34.0",
   "description": "Tree-style tabs, switchable panels, per-domain containers and tab folders. Modular and extensible.",
   "icons": {
     "48": "icons/icon.svg",
@@ -46,6 +46,9 @@
     "default_icon": "icons/icon.svg",
     "open_at_install": true
   },
+  "optional_permissions": [
+    "history"
+  ],
   "browser_action": {
     "default_title": "Grove: jump to a tab",
     "default_popup": "src/switcher/switcher.html",

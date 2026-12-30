@@ -6,6 +6,7 @@
 //             "default"  Firefox's default engine (url null: only Firefox can run that search)
 //   offers(text, engines)    the engines to suggest while the keyword is being typed (all of them; the list scrolls)
 //   complete(text, engines)  Tab: finish the keyword
+//   wantsPages(text, engines) whether bookmarks and history go with this line: not once an engine is named
 //
 // "gs wk pandas" means the same as in the address bar: the engine "wk". After "gs", and while completing, an "@"
 // in front of a keyword does not count ("gs youtube", or "yout" and Tab, find "@youtube"). Without "gs" a keyword
@@ -33,6 +34,12 @@ export function interpret(text, engines = [], chosenId = "") {
   return { kind: "engine", engine, query, url: buildUrl(engine, query), label: query ? engine.name : `${engine.name}: type your search` };
 }
 
+export function wantsPages(text, engines = []) {
+  const t = String(text ?? "").replace(/^\s+/, "");
+  if (!t || GS.test(t)) return false;
+  return !(/\s/.test(t) && matchKeyword(engines, t));
+}
+
 // The first word, while it is still the only one (a "gs" in front aside): { head, word } or null.
 function keywordSoFar(text) {
   const raw = String(text ?? "");
@@ -49,11 +56,13 @@ function matching(engines, word) {
   return { byKeyword, byName };
 }
 
-export function offers(text, engines = []) {
+// keywordsOnly: leave out the engines that only have the word somewhere in their name (when there is other
+// suggesting to do, they would be in its way).
+export function offers(text, engines = [], { keywordsOnly = false } = {}) {
   const at = keywordSoFar(text);
   if (!at) return [];
   const { byKeyword, byName } = matching(engines, at.word);
-  return [...byKeyword, ...byName];
+  return keywordsOnly ? byKeyword : [...byKeyword, ...byName];
 }
 
 const shared = (words) => words.reduce((a, b) => {

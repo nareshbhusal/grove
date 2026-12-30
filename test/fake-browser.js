@@ -274,9 +274,22 @@ export function createFakeBrowser({ storageData = {} } = {}) {
     webRequest: { onBeforeRequest: E.beforeRequest },
     webNavigation: { onCreatedNavigationTarget: E.navTarget },
 
+    history: {
+      async search({ text = "", maxResults = 100 }) {
+        const words = String(text).toLowerCase().split(/\s+/).filter(Boolean);
+        return (sim.visited ?? []).filter((v) => words.every((w) => `${v.title} ${v.url}`.toLowerCase().includes(w))).slice(0, maxResults);
+      },
+    },
+
     bookmarks: {
       onCreated: E.bmCreated, onRemoved: E.bmRemoved, onChanged: E.bmChanged, onMoved: E.bmMoved,
       async getTree() { return [markOut(marks.get("root________"), true)]; },
+      async search(text) {
+        const words = String(text).toLowerCase().split(/\s+/).filter(Boolean);
+        return [...marks.values()]
+          .filter((m) => m.url && words.every((w) => `${m.title} ${m.url}`.toLowerCase().includes(w)))
+          .map((m) => markOut(m, false));
+      },
       async getSubTree(id) { if (!marks.has(id)) throw new Error(`Bookmark not found: ${id}`); return [markOut(marks.get(id), true)]; },
       async get(id) { return [].concat(id).map((i) => { if (!marks.has(i)) throw new Error(`Bookmark not found: ${i}`); return markOut(marks.get(i), false); }); },
       async getChildren(id) { if (!marks.has(id)) throw new Error(`Bookmark not found: ${id}`); return marks.get(id).kids.map((k) => markOut(marks.get(k), false)); },

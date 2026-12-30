@@ -22,9 +22,13 @@ html, body { margin: 0; }
 body { width: 460px; background: var(--bg); color: var(--fg); font: 13px/18px system-ui, sans-serif; }
 #q { box-sizing: border-box; width: calc(100% - 16px); margin: 8px; padding: 6px 9px; font: inherit; font-size: 15px; background: var(--bg); color: var(--fg); border: 1px solid var(--accent); border-radius: 6px; outline: none; }
 #what { padding: 0 12px 6px; color: var(--fg-dim); min-height: 18px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-#engines { list-style: none; margin: 0; padding: 0; overflow-y: auto; }
-#engines li { display: flex; gap: 10px; padding: 3px 12px; height: 18px; white-space: nowrap; overflow: hidden; cursor: default; }
-#engines li:hover { background: var(--bg-hover); }
+#list { overflow-y: auto; }
+#list ul { list-style: none; margin: 0; padding: 0; }
+#list li { display: flex; gap: 10px; padding: 3px 12px; height: 18px; white-space: nowrap; overflow: hidden; cursor: default; }
+#list li:hover, #list li[aria-selected="true"] { background: var(--bg-hover); }
+#pages .mark { flex: none; width: 12px; margin-right: -4px; color: var(--accent); }
+#pages .title { flex: 0 1 auto; max-width: 62%; overflow: hidden; text-overflow: ellipsis; }
+#pages .url { flex: 1 1 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: var(--fg-dim); }
 #engines code { min-width: 56px; color: var(--accent); }
 #hint[hidden] { display: none; }
 #hint { border-top: 1px solid var(--line); padding: 5px 12px 7px; margin-top: 4px; color: var(--fg-dim); font-size: 11px; }

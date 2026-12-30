@@ -341,6 +341,20 @@ function ruleTester() {
     h("div", { class: "grid rules", style: { gridTemplateColumns: "1fr 230px" } }, url, place), out);
 }
 
+// A setting that needs one of Firefox's optional permissions. It asks when you turn it on (Firefox only allows
+// that straight from the click), and shows as off while the permission is missing.
+function permissionBox(permission, value, set) {
+  const wanted = { permissions: [permission] };
+  const box = h("input", { type: "checkbox", checked: value ? true : null, onchange: async (e) => {
+    if (!e.target.checked) return set(false);
+    const granted = await browser.permissions.request(wanted).catch(() => false);
+    if (granted) return set(true);
+    e.target.checked = false;
+  } });
+  if (value) browser.permissions.contains(wanted).then((ok) => { box.checked = ok; });
+  return box;
+}
+
 function renderSettings() {
   const body = $("settings-body");
   const out = [];
@@ -350,7 +364,8 @@ function renderSettings() {
       const value = schema.values?.[mod]?.[key] ?? def.default;
       const set = (v) => report(cmd("settings:set", { module: mod, key, value: v }));
       let control;
-      if (def.type === "boolean") control = h("input", { type: "checkbox", checked: value ? true : null, onchange: (e) => set(e.target.checked) });
+      if (def.type === "boolean" && def.permission) control = permissionBox(def.permission, value, set);
+      else if (def.type === "boolean") control = h("input", { type: "checkbox", checked: value ? true : null, onchange: (e) => set(e.target.checked) });
       else if (def.type === "number") control = holdWhileFocused(h("input", { type: "number", value, min: def.min, max: def.max, onchange: (e) => set(e.target.value) }), `s:${mod}.${key}`);
       else if (def.type === "lines") {
         control = holdWhileFocused(h("textarea", { rows: 4, spellcheck: "false", placeholder: "github.com\n*.example.com", onchange: (e) => set(e.target.value) }, value), `s:${mod}.${key}`);
