@@ -88,7 +88,7 @@ export function createSidebarCursor({ bar, getState, getWindowId, search, marks,
   }
 
   const find = createFind({ getState, getView: view, rows: items, current: () => cursor.key, goTo: (key) => moveTo(key), filtering });
-  const web = createWebSearch({ getWindowId, repaint: () => words(), leave: () => onClose() });
+  const web = createWebSearch({ getState, getWindowId, repaint: () => words(), leave: () => onClose() });
 
   // Where the cursor starts: the tab you are on, or the folded row it is inside, else the first row of the tree.
   function start(list) {

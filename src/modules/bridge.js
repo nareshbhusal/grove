@@ -199,6 +199,7 @@ export default {
       if (name === "outdent-tab") return commands.run("tab:outdentActive", { windowId });
     };
     api.commands?.onCommand.addListener(onCommand);
+    const offPressed = bus.on("shortcut:pressed", ({ name }) => onCommand(name));
 
     return {
       exports: { push, buildState, notify, post, hasSurface: (windowId, surface) => surfaces(windowId, surface).length > 0 },
@@ -206,6 +207,7 @@ export default {
         api.runtime.onConnect.removeListener(onConnect);
         api.runtime.onMessage.removeListener(onMessage);
         api.commands?.onCommand.removeListener(onCommand);
+        offPressed();
       },
     };
   },

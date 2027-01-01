@@ -39,7 +39,7 @@ export async function mountShortcuts(root, { commands = browser.commands, mac = 
         change(c.name, tidyCombo(input.value));
       });
       // Listening happens on the button itself, which is not redrawn while it waits.
-      const record = h("button", { class: "record" }, "Press keys");
+      const record = h("button", { class: "record", "data-records-keys": "" }, "Press keys");
       const rest = () => {
         if (recording !== record) return;
         recording = null;
@@ -69,7 +69,7 @@ export async function mountShortcuts(root, { commands = browser.commands, mac = 
       );
     });
     root.replaceChildren(
-      h("p", { class: "help" }, "Press “Press keys” and then the combination, or type its name (Alt+Space) and press Enter. It needs Ctrl or Alt (function keys may stand alone). Empty the box to have no shortcut."),
+      h("p", { class: "help" }, "Press “Press keys” and then the combination, or type its name (Alt+Space) and press Enter. It needs Ctrl or Alt (function keys may stand alone). Empty the box to have no shortcut. Whether the right Alt key counts too is under Settings → shortcuts."),
       ...rows,
       h("p", { class: "help" }, "A combination your desktop or Firefox already uses never reaches Grove. Alt+Space opens the window menu on Ubuntu and Windows. On Ubuntu you can free it with: ",
         h("code", {}, "gsettings set org.gnome.desktop.wm.keybindings activate-window-menu \"[]\"")),

@@ -122,7 +122,7 @@ export default {
       }));
     commands.register("walk:step", ({ windowId, dir }) => walk(windowId, dir < 0 ? -1 : 1));
 
-    const onCommand = (name, tab) => {
+    const onCommand = (name, tab, relayed = false) => {
       const dir = DIRS[name];
       if (!dir) return;
       if (!settings.get("walk", "enabled")) return note(dir, "ignored: switched off in Settings");
@@ -130,16 +130,18 @@ export default {
       if (windowId == null) return note(dir, "ignored: no window to act in");
       // Kept synchronous up to here: opening the menu is only allowed while the key press is being handled.
       if (switcher.menuOpen(windowId) || settings.get("walk", "mode") === "select") {
-        switcher.step(windowId, tab, dir);
+        switcher.step(windowId, tab, dir, relayed);
         note(dir, "moved the highlight in the tree menu");
       } else walk(windowId, dir);
     };
     api.commands?.onCommand.addListener(onCommand);
+    const offPressed = bus.on("shortcut:pressed", ({ name, tab }) => onCommand(name, tab, true));
 
     return {
       exports: {},
       teardown: () => {
         bus.off("settings:changed", onSetting);
+        offPressed();
         api.commands?.onCommand.removeListener(onCommand);
       },
     };

@@ -3,7 +3,7 @@
 import { connect, cmd } from "../sidebar/ui/client.js";
 import { followTheme } from "../sidebar/ui/theme.js";
 import { createHistory } from "../lib/history.js";
-import { interpret, offers, complete, wantsPages } from "../lib/websearch.js";
+import { interpret, offers, complete, wantsPages, withKeyword } from "../lib/websearch.js";
 
 const $ = (id) => document.getElementById(id);
 const input = $("q");
@@ -21,9 +21,10 @@ const ROW = 24; // one line in the list (search.css)
 const ROWS = 8; // how many show before it scrolls
 
 const suggesting = () => options.suggestBookmarks !== false || options.suggestHistory === true;
+const rules = () => ({ atEnd: options.keywordAtEnd !== false }); // how the line is read (lib/websearch.js)
 
 function show() {
-  const what = interpret(input.value, engines, chosen);
+  const what = interpret(input.value, engines, chosen, rules());
   const page = pages[selected];
   $("what").textContent = page ? `→ Open ${page.url}` : what ? `→ ${what.label}${what.kind === "engine" && what.query ? `: ${what.query}` : ""}` : "";
   $("hint").hidden = options.showHelp === false;
@@ -38,7 +39,7 @@ function show() {
 
 function showEngines() {
   const keywordsOnly = suggesting() && input.value.trim() !== "";
-  const list = options.showKeywords === false ? [] : offers(input.value, engines, { keywordsOnly });
+  const list = options.showKeywords === false ? [] : offers(input.value, engines, { keywordsOnly, ...rules() });
   const ids = list.map((e) => e.id).join();
   if (ids === listed) return; // nothing to redraw
   listed = ids;
@@ -48,7 +49,7 @@ function showEngines() {
     key.textContent = e.keyword;
     li.append(key, document.createTextNode(e.name));
     li.addEventListener("click", () => {
-      if (e.keyword) input.value = `${input.value.match(/^\s*gs\s+/i)?.[0] ?? ""}${e.keyword} `;
+      if (e.keyword) input.value = withKeyword(input.value, e.keyword, rules());
       input.focus();
       changed();
     });
@@ -81,7 +82,7 @@ function lookUp() {
   clearTimeout(timer);
   const n = ++asked;
   const text = input.value;
-  if (!suggesting() || !wantsPages(text, engines)) {
+  if (!suggesting() || !wantsPages(text, engines, rules())) {
     pages = [];
     selected = -1;
     return;
@@ -152,7 +153,7 @@ window.addEventListener("keydown", (e) => {
   else if (up || down) set(history.go(up ? -1 : 1));
   else if (e.ctrlKey && (e.key === "p" || e.key === "n")) set(history.go(e.key === "p" ? -1 : 1));
   else if (e.key === "Tab" && !e.shiftKey) {
-    input.value = complete(input.value, engines);
+    input.value = complete(input.value, engines, rules());
     changed();
   } else if (e.ctrlKey && e.key === "u") {
     input.value = "";
@@ -174,13 +175,21 @@ connect((state) => {
   theme(state.settings?.appearance?.followTheme !== false);
   const next = state.settings?.quicksearch ?? {};
   // Redrawn only when these change: the state is pushed often, and the list may be scrolled.
-  if (["showKeywords", "showHelp", "suggestBookmarks", "suggestHistory"].every((k) => next[k] === options[k])) return;
+  if (["showKeywords", "showHelp", "suggestBookmarks", "suggestHistory", "keywordAtEnd"].every((k) => next[k] === options[k])) return;
   options = next;
   lookUp();
   show();
 }, { windowId, surface: "search" });
 input.focus();
 history.load();
+// What was selected on the page goes in the line, selected: Enter searches it, typing replaces it, → keeps it
+// and goes on after it. Not if you have started typing by the time it comes.
+cmd("quicksearch:selection", { windowId }).then((text) => {
+  if (!text || input.value) return;
+  input.value = text;
+  input.select();
+  changed();
+}, () => {});
 cmd("engines:list").then((data) => {
   engines = data.engines ?? [];
   chosen = data.dropEngine ?? "";

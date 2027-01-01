@@ -5,6 +5,7 @@
 import { createTreeMenu } from "../../switcher/menu-view.js";
 import { createSidebarCursor } from "./sidebar-cursor.js";
 import { walkDirOf } from "../../lib/walk.js";
+import { onRelease } from "../../lib/space.js";
 import { cmd } from "./client.js";
 
 export function createTreeMenuHost({ root, bar, getState, getWindowId, search, marks, pmarks, tree, menu: contextMenu, look }) {
@@ -13,6 +14,10 @@ export function createTreeMenuHost({ root, bar, getState, getWindowId, search, m
   let cursor = null;
   const quiet = (name, args) => cmd(name, args).catch(() => {});
   const windowId = () => getWindowId();
+
+  const space = onRelease((mods) => {
+    if (menu?.isOpen()) menu.key(" ", { ctrl: false, shift: mods.shift });
+  });
 
   function show() {
     if (menu?.isOpen()) return;
@@ -24,12 +29,19 @@ export function createTreeMenuHost({ root, bar, getState, getWindowId, search, m
   }
   function hide() {
     if (!menu?.isOpen()) return;
+    space.drop();
     menu.close();
     quiet("switcher:capture", { windowId: windowId(), on: false });
   }
 
   window.addEventListener("keydown", (e) => {
     if (!menu?.isOpen() || e.isComposing || menu.passes?.(e)) return;
+    const typed = e.target instanceof HTMLInputElement;
+    if (!typed && space.down(e)) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
     const dir = walkDirOf(e, getState()?.settings?.walk?.keys);
     if (dir) {
       e.preventDefault();
@@ -38,11 +50,16 @@ export function createTreeMenuHost({ root, bar, getState, getWindowId, search, m
       return;
     }
     if (e.altKey || e.metaKey) return;
-    const typed = e.target instanceof HTMLInputElement;
     const used = menu.key(e.key, { ctrl: e.ctrlKey, shift: e.shiftKey }, { typed, repeat: e.repeat });
     if (e.ctrlKey && !used) return; // Firefox's own
     if (used) e.preventDefault();
     e.stopImmediatePropagation(); // nothing under the menu may act on it
+  }, true);
+
+  window.addEventListener("keyup", (e) => {
+    if (!space.up(e)) return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
   }, true);
 
   // The background wants to know whether keys pressed now reach this page by themselves.

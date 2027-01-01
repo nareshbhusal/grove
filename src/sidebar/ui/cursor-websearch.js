@@ -6,7 +6,8 @@ import { findKey } from "../../lib/cursor.js";
 import { createHistory } from "../../lib/history.js";
 import { interpret, offers, complete } from "../../lib/websearch.js";
 
-export function createWebSearch({ getWindowId, repaint, leave }) {
+export function createWebSearch({ getState, getWindowId, repaint, leave }) {
+  const rules = () => ({ atEnd: getState?.()?.settings?.quicksearch?.keywordAtEnd !== false });
   let typing = false;
   let text = "";
   let engines = [];
@@ -46,7 +47,7 @@ export function createWebSearch({ getWindowId, repaint, leave }) {
     key(name, mods) {
       if (mods.alt || mods.meta) return false;
       if (name === "Enter" && mods.ctrl) return go(true), true;
-      if (name === "Tab") return set(complete(text, engines)), true;
+      if (name === "Tab") return set(complete(text, engines, rules())), true;
       const res = findKey(text, name, mods);
       if (!res.used) return !mods.ctrl;
       if (res.do === "cancel") typing = false;
@@ -57,10 +58,10 @@ export function createWebSearch({ getWindowId, repaint, leave }) {
     },
     // For the line under the list: what is typed, and what Enter will do with it.
     status() {
-      const what = interpret(text, engines, chosen);
+      const what = interpret(text, engines, chosen, rules());
       return `search: ${text}▏${what ? `\n→ ${what.label}` : ""}`;
     },
     // The keywords that fit what is typed so far, for the list under it (it scrolls when there are many).
-    keywords: () => offers(text, engines).map((e) => e.keyword).filter(Boolean),
+    keywords: () => offers(text, engines, rules()).map((e) => e.keyword).filter(Boolean),
   };
 }

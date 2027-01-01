@@ -175,7 +175,8 @@ export default {
     };
 
     // Open the menu where the settings say (dir: and move it one tab). Must stay synchronous: see above.
-    function openMenu(windowId, tab, dir = 0) {
+    // relayed: the key was pressed with AltGr and passed on by a page, and Firefox does not let that open a sidebar.
+    function openMenu(windowId, tab, dir = 0, relayed = false) {
       const toPopup = () => {
         if (dir) expect(windowId, "popup", dir);
         dropdown();
@@ -187,13 +188,16 @@ export default {
         return toPopup();
       }
       const open = bridge.hasSurface(windowId, "sidebar");
+      if (!open && relayed) return toPopup();
       if (!open) expect(windowId, "sidebar", dir);
       if (!menus.has(windowId)) menus.set(windowId, {});
       // Also when it is open already: asking again is the one way to move the keyboard into it, where Firefox agrees.
-      try {
-        Promise.resolve(api.sidebarAction?.open()).catch((err) => log.warn("could not open the sidebar", err));
-      } catch (err) {
-        log.warn("could not open the sidebar", err);
+      if (!relayed) {
+        try {
+          Promise.resolve(api.sidebarAction?.open()).catch((err) => log.warn("could not open the sidebar", err));
+        } catch (err) {
+          log.warn("could not open the sidebar", err);
+        }
       }
       if (open) {
         bridge.post(windowId, "sidebar", { type: "menu", on: true });
@@ -203,23 +207,24 @@ export default {
     }
 
     // Alt+PageUp / PageDown: move in the menu, opening it first if it is not up.
-    function step(windowId, tab, dir) {
+    function step(windowId, tab, dir, relayed = false) {
       for (const surface of ["popup", "sidebar"]) {
         if (surface === "sidebar" && !menus.has(windowId)) continue;
         if (bridge.post(windowId, surface, { type: "menu-step", dir })) return undefined;
       }
-      return openMenu(windowId, tab, dir);
+      return openMenu(windowId, tab, dir, relayed);
     }
 
-    const onCommand = (name, tab) => {
+    const onCommand = (name, tab, relayed = false) => {
       if (name !== "tree-menu") return undefined;
       const windowId = tab?.windowId ?? lastWindow;
       // the shortcut again closes the sidebar's
       if (windowId != null && menus.has(windowId) && bridge.hasSurface(windowId, "sidebar")) return dismiss(windowId);
-      return openMenu(windowId, tab);
+      return openMenu(windowId, tab, 0, relayed);
     };
 
     api.commands?.onCommand.addListener(onCommand);
+    const offPressed = bus.on("shortcut:pressed", ({ name, tab }) => onCommand(name, tab, true));
     api.tabs.onActivated.addListener(onActivated);
     api.tabs.onUpdated.addListener(onUpdated);
     api.windows.onFocusChanged?.addListener(onFocus);
@@ -231,6 +236,7 @@ export default {
       exports: { menuOpen, step, currentWindow: () => lastWindow },
       teardown() {
         api.commands?.onCommand.removeListener(onCommand);
+        offPressed();
         api.tabs.onActivated.removeListener(onActivated);
         api.tabs.onUpdated.removeListener(onUpdated);
         api.windows.onFocusChanged?.removeListener(onFocus);

@@ -147,6 +147,8 @@ it lets you use it. A few combinations are Firefox's own and no add-on can take 
 | `Esc` | one step back: the search, the selection, the looking around, then out |
 | `q` | out |
 
+`Space` opens when you let go of it, so that the release does not reach the tab that comes up (on a video it would be play/pause).
+
 `/` behaves as in vim: it moves as you type, lights the matches, `Enter` keeps them, `Esc` (or `Ctrl+G`) puts you back where you were.
 While typing, `↑` `↓` (or `Ctrl+P` `Ctrl+N`) go through your earlier searches, as in vim: only those that start with what you have
 typed. `Enter` on an empty line repeats the last one. They are kept across restarts, except from private windows. Folded branches are
@@ -194,10 +196,35 @@ that handles the arrow keys and does not look at `Alt` cancels `Alt+↑` `Alt+�
 that every other tab in sight is not loaded). No line means Firefox never passed the key on: another add-on, your desktop or the page
 is using the combination, so give it another one under Settings → Shortcuts. (`modules/walk.js`, `lib/walk.js`.)
 
+### The right Alt key
+
+Many keyboard layouts make the right Alt key **AltGr**, which types extra characters and which Firefox does not count as Alt, so no
+extension shortcut fires for it. With Settings → shortcuts → right Alt on (the default), Grove takes its own shortcuts from AltGr too.
+What that can and cannot do:
+
+- It works on web pages and in Grove's own pages (sidebar, drop-downs, settings). Not where add-ons cannot listen: `about:` pages,
+  addons.mozilla.org, the address bar, other add-ons' pages.
+- While you type, an AltGr press that gives a character of its own (`ó`) types it. Elsewhere the shortcut wins.
+- Showing and hiding the sidebar stays with the left Alt, and with the sidebar closed the tree menu drops down from the toolbar
+  instead: Firefox lets only its own shortcuts open a sidebar.
+- The drop-downs need Firefox 149 or newer.
+
+To make the right Alt an ordinary Alt everywhere instead (you lose AltGr characters):
+
+- i3 and other window managers: `setxkbmap -option lv3:ralt_alt`, and to keep it, in `~/.config/i3/config`:
+  `exec_always --no-startup-id setxkbmap -option lv3:ralt_alt`
+- GNOME: `gsettings set org.gnome.desktop.input-sources xkb-options "['lv3:ralt_alt']"` (replaces other keyboard options you have set)
+
+What the right Alt is now: `xkbcomp $DISPLAY - | grep -A2 'key <RALT>'` (`Alt_R` is Alt; `ISO_Level3_Shift` is AltGr; `Multi_key` is
+Compose, which Grove cannot use). (`content/shield.js`, `modules/shortcuts.js`.)
+
 ### Search the web without opening a tab first
 
 - **`Alt+O`**, from anywhere (web pages, settings and add-on pages alike): a search box drops down from the Grove button.
 - **`s` in selector mode**: the same, typed into a line under the list.
+
+**Text selected on the page is filled in** for you, selected: `Enter` searches for it, typing replaces it, `→` keeps it and goes on
+after it. (Not from password fields, and not on the pages Firefox keeps add-ons out of: `about:` pages, addons.mozilla.org, the PDF viewer.)
 
 Type what to look for and press `Enter`. The results open in a new tab, the next sibling of the tab you are on (an empty tab you are on
 is used instead). `Ctrl+Enter` searches in the tab you are on. An address opens as an address.
@@ -205,7 +232,9 @@ is used instead). `Ctrl+Enter` searches in the tab you are on. An address opens 
 With [your search engines](#search-engines), start with a keyword (`wk red panda`), or write it as in the address bar (`gs wk red panda`).
 `Tab` completes a keyword from its first letters, or from the engine's name. An `@` in a keyword can be left out after `gs` and when
 completing (`yout` `Tab` gives `@youtube`); without `gs` it has to be there, so that an ordinary search stays one. Without a keyword, the
-engine chosen for dropped text is used, else Firefox's. `↑` goes back through your earlier searches, as `/` does; `Esc` closes.
+engine chosen for dropped text is used, else Firefox's. **`gs wk` also works at the end of the line** (`red panda gs wk`), with the
+same completing; only if an engine has that keyword, and a `gs keyword` at the start wins (Settings → quicksearch to turn it off).
+`↑` goes back through your earlier searches, as `/` does; `Esc` closes.
 
 **Suggestions.** As you type, the drop-down lists matching bookmarks (★) and, if you turn it on, pages from your history. Every word
 has to be in the title or the address. `↓` `↑` (or `Ctrl+J` `Ctrl+K`) pick one, `Enter` opens it in a new tab, `Ctrl+Enter` in this
@@ -214,7 +243,7 @@ picked, `↑` still goes to your earlier searches. No suggestions once an engine
 none.
 
 Under Settings → quicksearch: suggestions from bookmarks (on), from history (off; turning it on makes Firefox ask for the permission),
-the list of keywords and the line of key hints.
+the list of keywords, the line of key hints and `gs keyword` at the end of the line.
 
 Change the shortcut in Settings → Shortcuts. (`modules/quicksearch.js`, `src/search/`, `lib/websearch.js`, `lib/suggest.js`, `lib/history.js`.)
 

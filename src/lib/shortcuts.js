@@ -19,7 +19,7 @@ export function comboFrom(e, { mac = false } = {}) {
   const mods = [];
   if (e.ctrlKey) mods.push(mac ? "MacCtrl" : "Ctrl");
   if (mac && e.metaKey) mods.push("Command");
-  if (e.altKey) mods.push("Alt");
+  if (e.altKey || e.getModifierState?.("AltGraph")) mods.push("Alt"); // AltGr: see content/shield.js
   if (!mods.length && !/^F\d+$/.test(key)) return null;
   if (e.shiftKey) mods.push("Shift");
   return mods.length > 2 ? null : [...mods, key].join("+");

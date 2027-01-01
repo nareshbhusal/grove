@@ -117,6 +117,12 @@ export function createFakeBrowser({ storageData = {} } = {}) {
       },
       async goBack(id) { if (!tabs.has(id)) throw new Error(`Invalid tab ID: ${id}`); sim.history.push(["back", id]); },
       async goForward(id) { if (!tabs.has(id)) throw new Error(`Invalid tab ID: ${id}`); sim.history.push(["forward", id]); },
+      // What is selected: sim.selections.set(tabId, [text of each frame]).
+      async executeScript(id, opts) {
+        if (sim.noScripts.has(id)) throw new Error("Missing host permission for the tab");
+        sim.injected.push([id, opts]);
+        return sim.selections.get(id) ?? [""];
+      },
       async sendMessage(id, msg) {
         if (sim.noScripts.has(id)) throw new Error("Could not establish connection. Receiving end does not exist.");
         sim.pageMessages.push([id, msg]);
@@ -445,6 +451,8 @@ export function createFakeBrowser({ storageData = {} } = {}) {
 
   const sim = {
     newTabOverride: null,
+    selections: new Map(),
+    injected: [],
     tabs, wins, containers, storage, E, tabValues, winValues, reloads,
     downloads: downloadsList,
     downloadFails: null,
